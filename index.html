@@ -563,7 +563,7 @@ function loadLocal(){var r=lsGet(KEY);if(r){try{var d=JSON.parse(r);if(d&&d.pape
 function semFix(d){if(!d)return d;(d.papeis||[]).forEach(function(p){if(p.servico===OLDSEM)p.servico=SEMCLASS});if(Array.isArray(d.servicos))d.servicos=d.servicos.filter(function(x){return x!==OLDSEM});return d}
 var db=semFix(loadLocal())||exampleDb();
 (function(){var c=function(a,b){return String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base'})};db.categorias.sort(function(a,b){return c(a.nome,b.nome)});db.servicos.sort(c)})();
-var ui={favs:false,q:'',obra:lsGet(OBRAKEY)||'',fcat:'',fserv:'',fnota:0,opens:{},closed:{}};
+var ui={favs:false,q:'',obra:lsGet(OBRAKEY)||'',fcat:'',fserv:'',fnota:0,opens:{},sopen:{}};
 function realObra(){return (ui.obra&&ui.obra!=='__none')?ui.obra:''}
 function setObra(v){ui.obra=v;lsSet(OBRAKEY,v);render()}
 var S={type:null};
@@ -700,9 +700,9 @@ function catSection(c,items,open,q){
     else{
       var groups=groupBy(items,function(p){return p.servico}).sort(function(a,b){
         if(a.k===SEMCLASS)return 1;if(b.k===SEMCLASS)return -1;return a.k.localeCompare(b.k,'pt-BR')});
-      if(!q&&groups.length>1&&groups.some(function(g){return !ui.closed[c.id+'|'+g.k]}))h+='<div class="sg-tools"><button type="button" class="ac-all" data-act="sv-close-all">Fechar todas</button></div>';
+      if(!q&&groups.length>1&&groups.some(function(g){return ui.sopen[c.id+'|'+g.k]}))h+='<div class="sg-tools"><button type="button" class="ac-all" data-act="sv-close-all">Fechar todas</button></div>';
       groups.forEach(function(g){
-        var key=c.id+'|'+g.k,closed=!q&&ui.closed[key];
+        var key=c.id+'|'+g.k,closed=!q&&!ui.sopen[key];
         h+='<div class="sg"><button class="sg-h" data-act="sv" data-key="'+esc(key)+'" aria-expanded="'+!closed+'">'+CHEV+'<span>'+esc(g.k)+'</span><small>'+g.items.length+'</small></button>';
         if(!closed)h+='<ul class="rows">'+g.items.slice().sort(byName).map(rowHtml).join('')+'</ul>';
         h+='</div>';
@@ -1164,8 +1164,8 @@ acc.addEventListener('click',function(e){
     var k=el.dataset.cat;if(ui.opens[k])delete ui.opens[k];else ui.opens[k]=true;renderList();
     if(ui.opens[k]){var hd=acc.querySelector('.ac-h[data-cat="'+k+'"]');if(hd)hd.scrollIntoView({block:'nearest'})}
   }else if(a==='sv-close-all'){
-    var box=el.closest('.ac');if(box)box.querySelectorAll('.sg-h').forEach(function(b){ui.closed[b.dataset.key]=true});renderList();
-  }else if(a==='sv'){ui.closed[el.dataset.key]=!ui.closed[el.dataset.key];renderList()}
+    var box=el.closest('.ac');if(box)box.querySelectorAll('.sg-h').forEach(function(b){delete ui.sopen[b.dataset.key]});renderList();
+  }else if(a==='sv'){ui.sopen[el.dataset.key]=!ui.sopen[el.dataset.key];renderList()}
   else if(a==='row'){var p=db.papeis.find(function(x){return x.id===el.dataset.id});if(p)openContact(p.tel)}
   else if(a==='qn-open')openContact(el.dataset.tel);
   else if(a==='qn-clear'){ui.q='';$('#q').value='';renderList()}
