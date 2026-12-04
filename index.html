@@ -710,6 +710,8 @@ function catSection(c,items,open,q){
   var h='<section class="ac'+(open?' open':'')+'" style="--h:'+c.h+'"><button class="ac-h" data-act="cat" data-cat="'+c.id+'" aria-expanded="'+open+'"><span class="bar"></span><span class="nm">'+esc(c.nome)+'</span><em>'+items.length+'</em>'+CHEV+'</button>';
   if(open){
     h+='<div class="ac-b">';
+    if(ui.sel&&items.length){var todos=items.every(function(p){return ui.sel.ids[p.id]});
+      h+='<div class="sg-tools" style="justify-content:flex-start"><button type="button" class="ac-all" data-act="sel-sec" data-cat="'+esc(c.id)+'">'+(todos?'Desmarcar':'Marcar')+' todos de '+esc(c.nome)+' ('+items.length+')</button></div>'}
     if(!items.length)h+='<p class="empty">Nenhum contato aqui ainda. Abra a ficha de um contato e mova para este setor.</p>';
     else{
       var groups=groupBy(items,function(p){return p.servico}).sort(function(a,b){
@@ -799,7 +801,7 @@ function renderList(){
   });
   if(!q&&Object.keys(ui.opens).length>1)html='<div class="ac-tools"><button type="button" class="ac-all" data-act="close-all">Fechar todas</button></div>'+html;
   if(db.papeis.length&&!nq)html=(ui.sel
-    ?'<div class="sel-tools"><b>'+Object.keys(ui.sel.ids).length+' marcados</b><span><button type="button" class="ac-all" data-act="sel-all">Marcar todos ('+P.length+')</button><button type="button" class="ac-all" data-act="sel-none">Desmarcar</button><button type="button" class="ac-all" data-act="sel-off">Cancelar</button></span></div>'
+    ?'<div class="sel-tools"><b>'+Object.keys(ui.sel.ids).length+' marcados</b><span><button type="button" class="ac-all" data-act="sel-none">Desmarcar tudo</button><button type="button" class="ac-all" data-act="sel-off">Cancelar</button></span></div>'
     :'')+html;
   if(!db.papeis.length)html+='<p class="empty-all">Sua agenda está vazia. Toque em “+ Novo contato” para começar.</p>';
   else if(narrow&&!P.length&&!nq)html+='<p class="empty-all">'+((ui.obra&&!q&&!ui.fcat&&!ui.fserv&&!ui.fnota)?'Nenhum contato nesta obra ainda. Toque em “+ Novo contato” para adicionar.':'Nada encontrado com esses filtros.')+(ui.obra&&(q||ui.fcat||ui.fserv||ui.fnota)?' <button type="button" class="lnk" data-obra-todas="1">Buscar em todas as obras</button>':'')+'</p>';
@@ -1249,6 +1251,8 @@ acc.addEventListener('click',function(e){
   var a=el.dataset.act;
   if(a==='sel-on'){ui.sel={ids:{}};renderList();return}
   if(a==='sel-off'){ui.sel=null;renderList();return}
+  if(ui.sel&&a==='sel-sec'){var sc=el.dataset.cat,its=filtered().filter(function(p){return p.categoria===sc}),tdo=its.every(function(p){return ui.sel.ids[p.id]});
+    its.forEach(function(p){if(tdo)delete ui.sel.ids[p.id];else ui.sel.ids[p.id]=1});renderList();return}
   if(ui.sel&&a==='sel-all'){filtered().forEach(function(p){ui.sel.ids[p.id]=1});renderList();return}
   if(ui.sel&&a==='sel-none'){ui.sel.ids={};renderList();return}
   if(ui.sel&&a==='sel-tog'){var sid=el.dataset.id;if(ui.sel.ids[sid])delete ui.sel.ids[sid];else ui.sel.ids[sid]=1;renderList();return}
