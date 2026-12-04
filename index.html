@@ -561,7 +561,13 @@ function exampleDb(){
 }
 function temExemplos(){return !!db.exemplo&&db.obras.some(function(o){return o.id==='oa'||o.id==='ob'})}
 function loadLocal(){var r=lsGet(KEY);if(r){try{var d=JSON.parse(r);if(d&&d.papeis&&d.categorias)return d}catch(e){}}return null}
-function semFix(d){if(!d)return d;(d.papeis||[]).forEach(function(p){if(p.servico===OLDSEM)p.servico=SEMCLASS});if(Array.isArray(d.servicos))d.servicos=d.servicos.filter(function(x){return x!==OLDSEM});return d}
+/* vCard do Android pode vir em "quoted-printable" (=41=64=65...). Decodifica para texto normal (UTF-8). */
+function qpDec(v,force){v=String(v||'');if(!force&&!/(?:=[0-9A-Fa-f]{2}){2,}/.test(v))return v;
+  try{var by=[],enc=new TextEncoder();for(var i=0;i<v.length;i++){var ch=v.charAt(i);
+    if(ch==='='&&/^[0-9A-Fa-f]{2}$/.test(v.substr(i+1,2))){by.push(parseInt(v.substr(i+1,2),16));i+=2}
+    else{enc.encode(ch).forEach(function(b){by.push(b)})}}
+    return new TextDecoder('utf-8').decode(new Uint8Array(by))}catch(e){return v}}
+function semFix(d){if(!d)return d;(d.contatos||[]).forEach(function(c){if(c.nome)c.nome=qpDec(c.nome);if(c.empresa)c.empresa=qpDec(c.empresa)});(d.papeis||[]).forEach(function(p){if(p.servico===OLDSEM)p.servico=SEMCLASS});if(Array.isArray(d.servicos))d.servicos=d.servicos.filter(function(x){return x!==OLDSEM});return d}
 var db=semFix(loadLocal())||exampleDb();
 (function(){var c=function(a,b){return String(a).localeCompare(String(b),'pt-BR',{sensitivity:'base'})};db.categorias.sort(function(a,b){return c(a.nome,b.nome)});db.servicos.sort(c)})();
 var ui={favs:false,q:'',obra:lsGet(OBRAKEY)||'',fcat:'',fserv:'',fnota:0,opens:{},sopen:{}};
@@ -956,12 +962,18 @@ function parseVcf(txt){
   var out=[];txt=String(txt||'').replace(/\r\n?/g,'\n').replace(/\n[ \t]/g,'');
   txt.split(/BEGIN:VCARD/i).slice(1).forEach(function(card){
     var nome='',emp='',tels=[];
-    card.split('\n').forEach(function(ln){
+    var lins=[],qpAberto=false;
+    card.split('\n').forEach(function(l){
+      if(qpAberto&&lins.length){lins[lins.length-1]=lins[lins.length-1].replace(/=$/,'')+l}else lins.push(l);
+      qpAberto=/QUOTED-PRINTABLE/i.test(lins[lins.length-1].split(':')[0])&&/=$/.test(lins[lins.length-1]);
+    });
+    lins.forEach(function(ln){
       var i=ln.indexOf(':');if(i<0)return;
-      var k=ln.slice(0,i).toUpperCase().split(';')[0],v=ln.slice(i+1);
-      if(k==='FN'&&!nome)nome=agUnesc(v);
-      else if(k==='N'&&!nome){nome=v.split(';').filter(Boolean).reverse().join(' ');nome=agUnesc(nome)}
-      else if(k==='ORG'&&!emp)emp=agUnesc(v.split(';')[0]);
+      var k=ln.slice(0,i).toUpperCase().split(';')[0],v=ln.slice(i+1),qp=/QUOTED-PRINTABLE/i.test(ln.slice(0,i));
+      var dq=function(x){return qp?qpDec(x,true):x};
+      if(k==='FN'&&!nome)nome=agUnesc(dq(v));
+      else if(k==='N'&&!nome){nome=v.split(';').map(dq).filter(Boolean).reverse().join(' ');nome=agUnesc(nome)}
+      else if(k==='ORG'&&!emp)emp=agUnesc(dq(v.split(';')[0]));
       else if(k==='TEL')tels.push(v);
     });
     tels.forEach(function(t){out.push({nome:nome,emp:emp,raw:t})});
