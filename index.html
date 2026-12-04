@@ -852,7 +852,7 @@ function render(){sortLists();renderChrome();renderList();if(S.type)refreshSheet
 var backIgnore=false;
 function backNonPrimary(){
   if(document.body.classList.contains('auth-lock'))return false;
-  return !overlay.hidden||!!ui.sel||!!ui.favs||Object.keys(ui.opens).length>0||Object.keys(ui.sopen).some(function(k){return ui.sopen[k]});
+  return !overlay.hidden||!!ui.sel||!!ui.favs||!!(ui.q&&ui.q.trim())||Object.keys(ui.opens).length>0;
 }
 function syncBack(){
   try{
@@ -869,7 +869,11 @@ function backStep(){
     closeSheet();return true}
   if(ui.sel){ui.sel=null;renderList();return true}
   if(ui.favs){ui.favs=false;render();syncDock();window.scrollTo({top:0});return true}
-  if(Object.keys(ui.opens).length||Object.keys(ui.sopen).some(function(k){return ui.sopen[k]})){ui.opens={};ui.sopen={};renderList();window.scrollTo({top:0});return true}
+  if(ui.q&&ui.q.trim()){ui.q='';$('#q').value='';renderList();return true}
+  /* 1º: recolhe as funções abertas (os setores continuam abertos); 2º: recolhe os setores; 3º: sai do app */
+  var fAb=Object.keys(ui.sopen).some(function(k){return ui.sopen[k]&&ui.opens[k.split('|')[0]]});
+  if(fAb){ui.sopen={};renderList();return true}
+  if(Object.keys(ui.opens).length){ui.opens={};ui.sopen={};renderList();window.scrollTo({top:0});return true}
   return false;
 }
 window.addEventListener('popstate',function(){
