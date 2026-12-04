@@ -338,6 +338,11 @@ async function check(){
     try{
       var sn=await cloudRef.get(),d=sn.exists?sn.data():null;
       var dl=getDevs(d);if(dl.length&&!dl.some(function(x){return x.id===device})){logout('other_device');return}
+      if(d&&String(d.atualizadoEm||'')!==cloudSeen&&window.fzApp){
+        if(lsGet(NKEY))cloudPush(false); /* tem mudança nossa a enviar: o envio junta as duas */
+        else if($('#overlay').hidden){var rem=null;try{rem=JSON.parse(d.dados)}catch(e){}
+          if(rem){cloudSeen=String(d.atualizadoEm);setBase(String(d.dados||''));window.fzApp.adopt(rem,'Atualizado com as mudanças do outro aparelho')}}
+      }
     }catch(e){if(e&&e.code==='permission-denied'){logout('no_license');return}}
   }
   touch();
@@ -354,7 +359,9 @@ window.flashzapLogout=function(){logout('')};
 /* ---------- Nuvem (Firebase): entrada pelo Google e contatos no Firestore ---------- */
 var FB={apiKey:"AIzaSyDlIoLdle1LntcPQ22-uLL1qw6lfkZWicE",authDomain:"flashzap-business.firebaseapp.com",projectId:"flashzap-business",storageBucket:"flashzap-business.firebasestorage.app",messagingSenderId:"202218118226",appId:"1:202218118226:web:e27bd301639eaf36d6538b"};
 var SDK='https://www.gstatic.com/firebasejs/10.14.1/';
-var fbReady=null,fbAuth=null,fbDb=null,cloudUser=null,cloudRef=null,pushT=null;
+var fbReady=null,fbAuth=null,fbDb=null,cloudUser=null,cloudRef=null,pushT=null,cloudSeen='',cloudBase='';
+var BKEY='flashzap.base';
+function setBase(v){cloudBase=v||'';lsSet(BKEY,cloudBase)}
 function loadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('load'))};document.head.appendChild(s)})}
 function fbInit(){
   if(fbReady)return fbReady;
@@ -382,25 +389,31 @@ async function cloudStart(u){
   var ref=fbDb.collection('clientes').doc(u.uid),snap;
   try{snap=await ref.get()}catch(e){return (e&&e.code==='permission-denied')?'denied':'network'}
   cloudUser=u;cloudRef=ref;
+  var dadosNuvem='';try{var sd=snap.exists?(snap.data()||{}):{};cloudSeen=String(sd.atualizadoEm||'');dadosNuvem=String(sd.dados||'')}catch(e){cloudSeen=''}
   window.fzPlano='';
   try{var lic=await fbDb.collection('licencas').doc(String(u.email||'').toLowerCase()).get();if(lic.exists)window.fzPlano=String((lic.data()||{}).plano||'').toLowerCase()}catch(e){window.fzPlano=lsGet(PKEY)||''}
   lsSet(PKEY,window.fzPlano||'');
   try{if(window.fzApp&&window.fzApp.render)window.fzApp.render()}catch(e){}
   var app=window.fzApp;
   var ow=lsGet('flashzap.owner');
-  if(ow&&ow!==u.uid&&app)app.reset();
+  if(ow&&ow!==u.uid&&app){app.reset();lsDel(NKEY);lsDel(BKEY)}
   lsSet('flashzap.owner',u.uid);
+  var pend=!!lsGet(NKEY); /* mudança feita aqui que ainda não chegou à nuvem */
+  if(pend)cloudBase=lsGet(BKEY)||'';else setBase(dadosNuvem);
   if(app){
     var local=app.getDb();
     if(snap.exists){
       var remote=null;try{remote=JSON.parse(snap.data().dados)}catch(e){}
       if(remote){
-        if(local.exemplo||(remote.updatedAt||'')>(local.updatedAt||'')){
-          if(lsGet(NKEY)&&!local.exemplo){try{lsSet('flashzap.conflito',JSON.stringify(local))}catch(e){}}
-          lsDel(NKEY);app.adopt(remote,'Contatos carregados da nuvem');
-        }else if((remote.updatedAt||'')<(local.updatedAt||''))cloudPush(!!lsGet(NKEY));
+        if(local.exemplo||!pend){
+          if((remote.updatedAt||'')!==(local.updatedAt||'')){lsDel(NKEY);app.adopt(remote,'Contatos carregados da nuvem')}
+          setBase(dadosNuvem);
+        }else{ /* havia mudança sem enviar: junta com a base salva em vez de descartar */
+          var bs=null;try{bs=cloudBase?JSON.parse(cloudBase):null}catch(e){}
+          app.merge(remote,bs);cloudPush(true);
+        }
       }
-    }else if(!local.exemplo){cloudPush(!!lsGet(NKEY))}
+    }else if(!local.exemplo){cloudPush(pend)}
   }
   lsSet(VKEY,String(Date.now()));
   return 'ok';
@@ -414,7 +427,14 @@ function cloudSchedule(){
 async function cloudPush(avisar){
   if(!cloudRef||!window.fzApp)return true;
   var d=window.fzApp.getDb();if(d.exemplo)return true;
-  try{await cloudRef.set({dados:JSON.stringify(d),atualizadoEm:d.updatedAt||''},{merge:true});lsDel(NKEY);if(avisar===true)window.fzApp.toast('Salvo na nuvem.');return true}
+  try{
+    /* outro aparelho gravou depois da última vez que sincronizamos: junta o que veio de lá antes de enviar */
+    var sn=await cloudRef.get(),rd=sn.exists?sn.data():null;
+    if(rd&&String(rd.atualizadoEm||'')!==cloudSeen){
+      var rem=null;try{rem=JSON.parse(rd.dados)}catch(e){}
+      if(rem){var bs=null;try{bs=cloudBase?JSON.parse(cloudBase):null}catch(e){}window.fzApp.merge(rem,bs);d=window.fzApp.getDb()}
+    }
+    await cloudRef.set({dados:JSON.stringify(d),atualizadoEm:d.updatedAt||''},{merge:true});cloudSeen=d.updatedAt||'';setBase(JSON.stringify(d));lsDel(NKEY);if(avisar===true)window.fzApp.toast('Salvo na nuvem.');return true}
   catch(e){window.fzApp.toast('Não salvou na nuvem. Os dados continuam neste aparelho.');return false}
 }
 /* Voltou o sinal: envia o que ficou pendente. */
@@ -435,7 +455,7 @@ window.fzAuth={
       var okp=await cloudPush();
       if(!okp){if(window.fzApp)window.fzApp.toast('Sem conexão: não deu para salvar na nuvem. Tente sair de novo quando a internet voltar.');return false}
     }
-    if(wipe){['obrafonica.v1','obrafonica.obra','flashzap.owner'].forEach(lsDel)}
+    if(wipe){['obrafonica.v1','obrafonica.obra','flashzap.owner','flashzap.base'].forEach(lsDel)}
     logout('');
     if(wipe){try{location.reload()}catch(e){}}
     return true;
@@ -663,7 +683,31 @@ function adopt(remote,msg){
   ['obras','categorias','servicos','contatos','papeis'].forEach(function(k){if(!Array.isArray(db[k]))db[k]=[]});
   saveLocal();render();toast(msg||'Dados atualizados a partir do GitHub');
 }
-window.fzApp={render:function(){render()},getDb:function(){return db},adopt:adopt,toast:toast,reset:function(){db=exampleDb();saveLocal();render()}};
+function mergeRemote(remote,base){
+  /* Junção de 3 vias: "base" é a cópia da nuvem da última sincronização. Quem apagou algo (aqui ou no outro aparelho)
+     não vê o item voltar; quem editou algo mantém a edição. Sem base, só soma o que falta. */
+  var chaves={obras:function(x){return x.id},categorias:function(x){return x.id},servicos:function(x){return x},contatos:function(x){return x.tel},papeis:function(x){return x.id}};
+  var mapa=function(arr,kf){var m={};(arr||[]).forEach(function(x){m[kf(x)]=x});return m};
+  var igual=function(a,b){return JSON.stringify(a)===JSON.stringify(b)};
+  Object.keys(chaves).forEach(function(k){
+    var kf=chaves[k],L=db[k]||[],R=remote[k]||[],B=base&&Array.isArray(base[k])?base[k]:null;
+    var mR=mapa(R,kf),mL=mapa(L,kf),mB=B?mapa(B,kf):null,out=[];
+    L.forEach(function(l){
+      var kk=kf(l),r=mR[kk],b=mB?mB[kk]:undefined;
+      if(r!==undefined){out.push(b!==undefined&&igual(l,b)?r:l)}     /* nos dois: se só o outro mexeu, vale o dele */
+      else if(mB&&b!==undefined&&igual(l,b)){/* o outro aparelho apagou e aqui ninguém mexeu: continua apagado */}
+      else out.push(l);                                               /* novo aqui, ou editado aqui */
+    });
+    R.forEach(function(r){
+      var kk=kf(r);if(mL[kk]!==undefined)return;
+      if(mB&&mB[kk]!==undefined)return;                               /* eu apaguei: não volta */
+      out.push(r);                                                    /* novo no outro aparelho */
+    });
+    db[k]=out;
+  });
+  db.exemplo=false;db=semFix(db);sortLists();db.updatedAt=now();saveLocal();render();
+}
+window.fzApp={render:function(){render()},getDb:function(){return db},adopt:adopt,merge:mergeRemote,toast:toast,reset:function(){db=exampleDb();saveLocal();render()}};
 async function startSync(){
   if(!ghOk()){setSync('local');return}
   var r=await ghPull();
@@ -847,38 +891,39 @@ function renderChrome(){
 function render(){sortLists();renderChrome();renderList();if(S.type)refreshSheet()}
 
 /* ---------- gesto de voltar do Android (deslizar da borda) ----------
-   Cada "voltar" desfaz um nível: janela aberta, seleção, setores abertos, Favoritos.
-   Só na tela inicial (tudo recolhido, nada marcado) o "voltar" sai do app. */
-var backIgnore=false;
-function backNonPrimary(){
-  if(document.body.classList.contains('auth-lock'))return false;
-  return !overlay.hidden||!!ui.sel||!!ui.favs||!!(ui.q&&ui.q.trim())||Object.keys(ui.opens).length>0;
+   Ordem: 1) qualquer outra tela (janela aberta, edição, seleção, Favoritos, busca) volta para a tela principal;
+   2) recolhe as funções abertas; 3) recolhe os setores; 4) só então sai do app.
+   O Chrome pula entradas do histórico criadas sem um toque do usuário. Por isso as entradas são criadas
+   na hora do toque (uma por nível) e o gesto de voltar só as consome, sem criar outras. */
+var hist={n:0,ignora:0,voltando:false};
+function emOutraTela(){return !overlay.hidden||!!ui.sel||!!ui.favs||!!(ui.q&&ui.q.trim())}
+function funcsAbertas(){return Object.keys(ui.sopen).some(function(k){return ui.sopen[k]&&ui.opens[k.split('|')[0]]})}
+function niveis(){
+  if(document.body.classList.contains('auth-lock'))return 0;
+  return (emOutraTela()?1:0)+(funcsAbertas()?1:0)+(Object.keys(ui.opens).length?1:0);
 }
 function syncBack(){
+  if(hist.voltando||hist.ignora)return;
   try{
-    var marca=history.state&&history.state.fz,np=backNonPrimary();
-    if(np&&!marca)history.pushState({fz:1},'',location.href);
-    else if(!np&&marca){backIgnore=true;history.back()}
+    var alvo=niveis();
+    while(hist.n<alvo){history.pushState({fz:hist.n+1},'',location.href);hist.n++}
+    if(hist.n>alvo){var k=hist.n-alvo;hist.n=alvo;hist.ignora=1;history.go(-k)} /* fechou pelo × ou recolheu na mão: tira as entradas que sobraram */
   }catch(e){}
 }
 function backStep(){
-  if(!overlay.hidden){
-    if(S.type==='contact'&&(S.editing||S.confirm||S.adding||S.editObra||S.editCat||S.editServ||S.newCatFor||S.newServFor)){
-      S.editing=false;S.confirm=null;S.adding=false;S.editObra=null;S.editCat=null;S.editServ=null;S.newCatFor=null;S.newServFor=null;S.editDraft=null;S.mergeTel=null;refreshSheet();return true}
-    if(S.type==='bulk'&&(S.newing||S.pick)){S.newing=false;S.pick=false;refreshSheet();return true}
-    closeSheet();return true}
-  if(ui.sel){ui.sel=null;renderList();return true}
-  if(ui.favs){ui.favs=false;render();syncDock();window.scrollTo({top:0});return true}
-  if(ui.q&&ui.q.trim()){ui.q='';$('#q').value='';renderList();return true}
-  /* 1º: recolhe as funções abertas (os setores continuam abertos); 2º: recolhe os setores; 3º: sai do app */
-  var fAb=Object.keys(ui.sopen).some(function(k){return ui.sopen[k]&&ui.opens[k.split('|')[0]]});
-  if(fAb){ui.sopen={};renderList();return true}
+  if(emOutraTela()){
+    if(!overlay.hidden){overlay.hidden=true;document.body.classList.remove('lock');S={type:null}}
+    ui.sel=null;ui.favs=false;ui.q='';$('#q').value='';
+    render();syncDock();window.scrollTo({top:0});return true;
+  }
+  if(funcsAbertas()){ui.sopen={};renderList();return true}
   if(Object.keys(ui.opens).length){ui.opens={};ui.sopen={};renderList();window.scrollTo({top:0});return true}
   return false;
 }
-window.addEventListener('popstate',function(){
-  if(backIgnore){backIgnore=false;return}
-  if(backStep())syncBack();
+window.addEventListener('popstate',function(e){
+  if(hist.ignora){hist.ignora=0;hist.n=(e.state&&e.state.fz)||0;syncBack();return}
+  hist.n=(e.state&&e.state.fz)||0; /* a posição real vem do próprio histórico, mesmo se o Chrome pulou alguma entrada */
+  hist.voltando=true;try{backStep()}finally{hist.voltando=false}
 });
 
 /* ---------- ações sobre vínculos ---------- */
