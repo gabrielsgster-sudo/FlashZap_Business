@@ -741,9 +741,11 @@ function sheetBulk(){
   var opts=k==='obra'?[['','Sem obra']].concat(db.obras.map(function(o){return [o.id,o.nome]})):k==='cat'?db.categorias.map(function(c){return [c.id,c.nome]}):db.servicos.map(function(v){return [v,v]});
   var h='<div class="sh-head"><div><h2>'+tit+'</h2><p class="mut">'+t+(n===1?' marcado':' marcados')+'</p></div><button class="x" data-act="close" aria-label="Fechar">×</button></div>'
     +'<div class="field"><label>'+(k==='obra'?'Para qual obra?':k==='cat'?'Para qual setor?':'Para qual função?')+'</label><div class="chips">'
-    +opts.map(function(o){return '<button type="button" class="chipbtn'+(S.pick&&S.val===o[0]?' on':'')+'" data-act="bulk-pick" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>'}).join('')+'</div></div>';
+    +opts.map(function(o){return '<button type="button" class="chipbtn'+(S.pick&&S.val===o[0]?' on':'')+'" data-act="bulk-pick" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>'}).join('')
+    +(S.newing?'':'<button type="button" class="chipbtn novo'+(S.pick&&S.val==='__new'?' on':'')+'" data-act="bulk-new">'+(k==='obra'?'+ Nova obra':k==='cat'?'+ Novo setor':'+ Nova função')+'</button>')+'</div>'
+    +(S.newing?'<span class="confirm" style="margin-top:8px"><input id="bulk-new" placeholder="'+(k==='obra'?'Nome da nova obra':k==='cat'?'Nome do novo setor':'Nome da nova função')+'" autocomplete="off" style="flex:1;min-width:0;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:0 10px;font-size:16px"><button class="btn sm primary" data-act="bulk-new-ok">Usar</button><button class="btn sm" data-act="bulk-new-no">Cancelar</button></span>':'')+'</div>';
   if(S.pick){
-    var o2=opts.find(function(o){return o[0]===S.val}),nm=o2?o2[1]:'';
+    var o2=opts.find(function(o){return o[0]===S.val}),nm=S.val==='__new'?S.newName:(o2?o2[1]:'');
     h+='<div class="pp-conf" role="alert"><p><b>'+(k==='obra'?'Mover '+t+' para a obra '+esc(nm)+'?':k==='cat'?'Mudar o setor de '+t+' para '+esc(nm)+'?':'Mudar a função de '+t+' para '+esc(nm)+'?')+'</b></p><p>'+(k==='obra'?'O setor e a função de cada um continuam como estão.':k==='cat'?'A obra e a função de cada um continuam como estão.':'A obra e o setor de cada um continuam como estão.')+'</p>'
       +'<div class="row2" style="margin-top:0"><button class="btn primary" data-act="bulk-yes">Sim, aplicar a '+n+'</button><button class="btn" data-act="close">Cancelar</button></div></div>';
   }
@@ -751,6 +753,7 @@ function sheetBulk(){
 }
 function bulkApply(){
   var ids=bulkIds(),k=S.kind,v=S.val,n=0,fld=k==='cat'?'categoria':k==='serv'?'servico':'obra';
+  if(v==='__new')v=k==='cat'?ensureCat(S.newName):k==='serv'?ensureServ(S.newName):ensureObra(S.newName);
   ids.forEach(function(id){
     var p=db.papeis.find(function(x){return x.id===id});if(!p||p[fld]===v)return;
     var o={obra:p.obra,categoria:p.categoria,servico:p.servico},ent=k==='cat'?[{de:p.categoria,para:v,em:now()}]:[];
@@ -1382,7 +1385,12 @@ sheet.addEventListener('click',function(e){
   else if(a==='rm-papel'){S.confirm='p:'+id;refreshSheet();var pc=sheet.querySelector('.pp-conf');if(pc)pc.scrollIntoView({block:'center'})}
   else if(a==='rm-contact'){S.confirm='c';refreshSheet();var cc=sheet.querySelector('.pp-conf');if(cc)cc.scrollIntoView({block:'center'})}
   else if(a==='rm-no'){S.confirm=null;refreshSheet()}
-  else if(a==='bulk-pick'){S.val=el.dataset.v;S.pick=true;refreshSheet()}
+  else if(a==='bulk-pick'){S.val=el.dataset.v;S.pick=true;S.newing=false;refreshSheet()}
+  else if(a==='bulk-new'){S.newing=true;S.pick=false;refreshSheet();var bn=$('#bulk-new');if(bn)bn.focus()}
+  else if(a==='bulk-new-no'){S.newing=false;refreshSheet()}
+  else if(a==='bulk-new-ok'){var bnm=($('#bulk-new')||{value:''}).value.trim();if(!bnm)return toast('Digite o nome');
+    if(S.kind==='obra'){var lm=limiteObra(bnm);if(lm)return toast(lm)}
+    S.val='__new';S.newName=bnm;S.pick=true;S.newing=false;refreshSheet()}
   else if(a==='bulk-yes')bulkApply();
   else if(a==='rm-papel-yes'){db.papeis=db.papeis.filter(function(p){return p.id!==id});S.confirm=null;
     if(!db.papeis.some(function(p){return p.tel===S.tel})){db.contatos=db.contatos.filter(function(c){return c.tel!==S.tel});closeSheet()}
