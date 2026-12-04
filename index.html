@@ -151,6 +151,9 @@ button,input,select{font:inherit;color:inherit}
 .pp-foot{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12.5px;color:var(--mut);flex-wrap:wrap}
 .pp-foot button{border:0;background:none;color:var(--danger);cursor:pointer;padding:4px 0;font-size:13px}
 .pp-conf{border:1px solid var(--danger);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:14px}.pp-conf p{margin:0}
+.sel-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;font-size:14px}.sel-tools>span{display:flex;gap:14px;flex-wrap:wrap}
+.sel-ck{display:inline-flex;width:20px;height:20px;box-sizing:border-box;border:2px solid currentColor;border-radius:5px;margin-right:10px;vertical-align:-4px;align-items:center;justify-content:center;font-size:14px;line-height:1;flex:none}.sel-ck.on{background:var(--ac);border-color:var(--ac);color:var(--ac-ink)}.rw.selon{outline:2px solid var(--ac);outline-offset:-2px}
+#selbar{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(0,0,0,.12);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}#selbar .in{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px}#selbar .row{display:flex;gap:8px}#selbar .btn{flex:1;padding-left:6px;padding-right:6px}body.selmode .dock{display:none}
 .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .row2 .btn{flex:1 1 130px}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
@@ -523,6 +526,7 @@ document.addEventListener('DOMContentLoaded',function(){
   <div id="obraAviso" class="obra-aviso" hidden></div>
   <main class="acc" id="acc" aria-label="Contatos por setor"></main>
 </div>
+<div id="selbar" hidden></div>
 <div id="overlay" hidden><div id="sheet" role="dialog" aria-modal="true" aria-label="Detalhes"></div></div>
 <span id="syncChip" data-s="local" hidden><span id="syncTxt"></span></span>
 <nav class="dock" aria-label="Navegação"><div class="dock-in">
@@ -697,6 +701,8 @@ var CHEV='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="cu
 var WAICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.4 7.4L3 20.5l1.7-5.4A8.4 8.4 0 1 1 21 11.5z"/></svg>';
 function rowHtml(p){
   var c=cOf(p.tel),nome=c.nome||fmtTel(p.tel),sub=[c.empresa,(p.obra&&!ui.obra)?obraName(p.obra):''].filter(Boolean).map(esc).join(' · '),nt=p.nota?'<i class="nt" title="Qualidade">★ '+p.nota+'</i>':'';
+  if(ui.sel){var on=!!ui.sel.ids[p.id];
+    return '<li class="rw'+(on?' selon':'')+'" data-id="'+p.id+'"><button class="rw-main" data-act="sel-tog" data-id="'+p.id+'" aria-pressed="'+on+'"><b><span class="sel-ck'+(on?' on':'')+'" aria-hidden="true">'+(on?'✓':'')+'</span>'+(c.fav?'<span class="st">★</span>':'')+esc(nome)+'</b>'+((sub||nt)?'<span style="padding-left:30px">'+sub+(sub&&nt?' · ':'')+nt+'</span>':'')+'</button></li>'}
   return '<li class="rw" data-id="'+p.id+'"><button class="rw-main" data-act="row" data-id="'+p.id+'"><b>'+(c.fav?'<span class="st">★</span>':'')+esc(nome)+'</b>'+((sub||nt)?'<span>'+sub+(sub&&nt?' · ':'')+nt+'</span>':'')+'</button><a class="wa" href="https://wa.me/'+p.tel+'" target="_blank" rel="noopener" aria-label="Abrir conversa de '+esc(nome)+' no WhatsApp">'+WAICON+'WhatsApp</a></li>';
 }
 function catSection(c,items,open,q){
@@ -719,6 +725,44 @@ function catSection(c,items,open,q){
   }
   return h+'</section>';
 }
+/* ---------- seleção de vários contatos ---------- */
+function bulkIds(){return Object.keys((ui.sel&&ui.sel.ids)||{})}
+function syncSel(){
+  var b=$('#selbar');if(!b)return;
+  if(!ui.sel){b.hidden=true;b.innerHTML='';document.body.classList.remove('selmode');return}
+  var n=bulkIds().length,d=n?'':' disabled';
+  document.body.classList.add('selmode');b.hidden=false;
+  b.innerHTML='<div class="in"><b>'+(n?n+(n===1?' contato marcado':' contatos marcados'):'Marque os contatos na lista')+'</b><div class="row"><button class="btn primary" data-act="bulk-obra"'+d+'>Mudar obra</button><button class="btn" data-act="bulk-cat"'+d+'>Mudar setor</button><button class="btn" data-act="bulk-serv"'+d+'>Mudar função</button></div></div>';
+}
+function sheetBulk(){
+  var n=bulkIds().length,k=S.kind,t=n+(n===1?' contato':' contatos');
+  var tit=k==='obra'?'Mudar obra':k==='cat'?'Mudar setor':'Mudar função';
+  var opts=k==='obra'?[['','Sem obra']].concat(db.obras.map(function(o){return [o.id,o.nome]})):k==='cat'?db.categorias.map(function(c){return [c.id,c.nome]}):db.servicos.map(function(v){return [v,v]});
+  var h='<div class="sh-head"><div><h2>'+tit+'</h2><p class="mut">'+t+(n===1?' marcado':' marcados')+'</p></div><button class="x" data-act="close" aria-label="Fechar">×</button></div>'
+    +'<div class="field"><label>'+(k==='obra'?'Para qual obra?':k==='cat'?'Para qual setor?':'Para qual função?')+'</label><div class="chips">'
+    +opts.map(function(o){return '<button type="button" class="chipbtn'+(S.pick&&S.val===o[0]?' on':'')+'" data-act="bulk-pick" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>'}).join('')+'</div></div>';
+  if(S.pick){
+    var o2=opts.find(function(o){return o[0]===S.val}),nm=o2?o2[1]:'';
+    h+='<div class="pp-conf" role="alert"><p><b>'+(k==='obra'?'Mover '+t+' para a obra '+esc(nm)+'?':k==='cat'?'Mudar o setor de '+t+' para '+esc(nm)+'?':'Mudar a função de '+t+' para '+esc(nm)+'?')+'</b></p><p>'+(k==='obra'?'O setor e a função de cada um continuam como estão.':k==='cat'?'A obra e a função de cada um continuam como estão.':'A obra e o setor de cada um continuam como estão.')+'</p>'
+      +'<div class="row2" style="margin-top:0"><button class="btn primary" data-act="bulk-yes">Sim, aplicar a '+n+'</button><button class="btn" data-act="close">Cancelar</button></div></div>';
+  }
+  return h;
+}
+function bulkApply(){
+  var ids=bulkIds(),k=S.kind,v=S.val,n=0,fld=k==='cat'?'categoria':k==='serv'?'servico':'obra';
+  ids.forEach(function(id){
+    var p=db.papeis.find(function(x){return x.id===id});if(!p||p[fld]===v)return;
+    var o={obra:p.obra,categoria:p.categoria,servico:p.servico},ent=k==='cat'?[{de:p.categoria,para:v,em:now()}]:[];
+    o[fld]=v;
+    var dup=db.papeis.find(function(x){return x!==p&&x.tel===p.tel&&x.obra===o.obra&&x.servico===o.servico&&x.categoria===o.categoria});
+    if(dup){if(p.nota&&!dup.nota)dup.nota=p.nota;dup.hist=(dup.hist||[]).concat(p.hist||[],ent);db.papeis=db.papeis.filter(function(x){return x!==p})}
+    else{p.hist=(p.hist||[]).concat(ent);p[fld]=v}
+    n++;
+  });
+  if(k==='cat')ui.opens[v]=true;
+  ui.sel=null;closeSheet();commit();renderList();
+  toast(n+(n===1?' contato atualizado.':' contatos atualizados.'));
+}
 function quemHtml(P,nq){
   if(!P.length){var tn=normTel(nq)||nq;
     return '<div class="qn no"><div class="qn-b" style="text-align:center"><h3>Número não cadastrado</h3><p class="mut">'+esc(tn.length>=10?fmtTel(tn):nq)+'</p><p class="mut">Nenhum dos seus contatos tem este telefone, em nenhuma obra.</p></div><div class="qn-a"><button class="btn primary" data-act="qn-new" data-tel="'+esc(tn)+'">Cadastrar este número</button><button class="btn" data-act="qn-clear">Limpar busca</button></div></div>'}
@@ -733,6 +777,7 @@ function quemHtml(P,nq){
 }
 function renderList(){
   var P=filtered(),q=ui.q.trim()!=='',nq=numQuery(),narrow=q||ui.obra||ui.fcat||ui.fserv||ui.fnota,html='';
+  if(ui.sel){var okp={};P.forEach(function(p){okp[p.id]=1});Object.keys(ui.sel.ids).forEach(function(k){if(!okp[k])delete ui.sel.ids[k]})}
   var av=$('#obraAviso');
   if(nq){av.hidden=false;av.innerHTML='<span>Buscando em <b>todas as obras</b></span>'}
   else if(ui.obra){av.hidden=false;av.innerHTML='<span>Mostrando só: <b>'+esc(ui.obra==='__none'?'Sem obra':obraName(ui.obra))+'</b></span><button type="button" data-obra-todas="1">Ver todas</button>'}
@@ -749,9 +794,12 @@ function renderList(){
     html+=catSection(c,items,q?true:!!ui.opens[c.id],q);
   });
   if(!q&&Object.keys(ui.opens).length>1)html='<div class="ac-tools"><button type="button" class="ac-all" data-act="close-all">Fechar todas</button></div>'+html;
+  if(db.papeis.length&&!nq)html=(ui.sel
+    ?'<div class="sel-tools"><b>'+Object.keys(ui.sel.ids).length+' marcados</b><span><button type="button" class="ac-all" data-act="sel-all">Marcar todos ('+P.length+')</button><button type="button" class="ac-all" data-act="sel-none">Desmarcar</button><button type="button" class="ac-all" data-act="sel-off">Cancelar</button></span></div>'
+    :'<div class="sel-tools"><span></span><button type="button" class="ac-all" data-act="sel-on">Selecionar vários</button></div>')+html;
   if(!db.papeis.length)html+='<p class="empty-all">Sua agenda está vazia. Toque em “+ Novo contato” para começar.</p>';
   else if(narrow&&!P.length&&!nq)html+='<p class="empty-all">'+((ui.obra&&!q&&!ui.fcat&&!ui.fserv&&!ui.fnota)?'Nenhum contato nesta obra ainda. Toque em “+ Novo contato” para adicionar.':'Nada encontrado com esses filtros.')+(ui.obra&&(q||ui.fcat||ui.fserv||ui.fnota)?' <button type="button" class="lnk" data-obra-todas="1">Buscar em todas as obras</button>':'')+'</p>';
-  acc.innerHTML=html;
+  acc.innerHTML=html;syncSel();
 }
 var f0=db.categorias.find(function(c){return db.papeis.some(function(p){return p.categoria===c.id})});
 ui.opens={}; /* ao abrir ou atualizar, todos os setores começam recolhidos */
@@ -873,7 +921,7 @@ function refreshSheet(focus){
   if(!S.type)return;
   var top=sheet.scrollTop;
   sheet.dataset.t=S.type;
-  sheet.innerHTML=S.type==='contact'?sheetContact():S.type==='new'?sheetNew():S.type==='agenda'?sheetAgenda():S.type==='obra'?sheetObra():S.type==='rate'?sheetRate():sheetSettings();
+  sheet.innerHTML=S.type==='bulk'?sheetBulk():S.type==='contact'?sheetContact():S.type==='new'?sheetNew():S.type==='agenda'?sheetAgenda():S.type==='obra'?sheetObra():S.type==='rate'?sheetRate():sheetSettings();
   sheet.scrollTop=top;
   if(focus){var f=sheet.querySelector('input:not([type=file]),button.x');if(f&&S.type!=='contact')f.focus()}
 }
@@ -1177,6 +1225,11 @@ document.addEventListener('keydown',function(e){
 acc.addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el)return;
   var a=el.dataset.act;
+  if(a==='sel-on'){ui.sel={ids:{}};renderList();return}
+  if(a==='sel-off'){ui.sel=null;renderList();return}
+  if(ui.sel&&a==='sel-all'){filtered().forEach(function(p){ui.sel.ids[p.id]=1});renderList();return}
+  if(ui.sel&&a==='sel-none'){ui.sel.ids={};renderList();return}
+  if(ui.sel&&a==='sel-tog'){var sid=el.dataset.id;if(ui.sel.ids[sid])delete ui.sel.ids[sid];else ui.sel.ids[sid]=1;renderList();return}
   if(a==='close-all'){
     ui.opens={};renderList();
   }else if(a==='cat'){
@@ -1189,6 +1242,11 @@ acc.addEventListener('click',function(e){
   else if(a==='qn-open')openContact(el.dataset.tel);
   else if(a==='qn-clear'){ui.q='';$('#q').value='';renderList()}
   else if(a==='qn-new'){var tt=el.dataset.tel;S={type:'new'};openSheet();var ft=$('#f-tel');if(ft){ft.value=tt.length>=10?fmtTel(tt):tt;ft.dispatchEvent(new Event('input',{bubbles:true}))}}
+});
+$('#selbar').addEventListener('click',function(e){
+  var el=e.target.closest('[data-act]');if(!el||el.disabled||!ui.sel||!bulkIds().length)return;
+  var k=el.dataset.act.replace('bulk-','');if(k!=='obra'&&k!=='cat'&&k!=='serv')return;
+  S={type:'bulk',kind:k,pick:false,val:null};openSheet();
 });
 $('#banner').addEventListener('click',function(e){
   if(e.target.closest('[data-act="clear-ex"]'))clearExamples();
@@ -1305,6 +1363,8 @@ sheet.addEventListener('click',function(e){
   else if(a==='rm-papel'){S.confirm='p:'+id;refreshSheet();var pc=sheet.querySelector('.pp-conf');if(pc)pc.scrollIntoView({block:'center'})}
   else if(a==='rm-contact'){S.confirm='c';refreshSheet();var cc=sheet.querySelector('.pp-conf');if(cc)cc.scrollIntoView({block:'center'})}
   else if(a==='rm-no'){S.confirm=null;refreshSheet()}
+  else if(a==='bulk-pick'){S.val=el.dataset.v;S.pick=true;refreshSheet()}
+  else if(a==='bulk-yes')bulkApply();
   else if(a==='rm-papel-yes'){db.papeis=db.papeis.filter(function(p){return p.id!==id});S.confirm=null;
     if(!db.papeis.some(function(p){return p.tel===S.tel})){db.contatos=db.contatos.filter(function(c){return c.tel!==S.tel});closeSheet()}
     commit();toast('Serviço removido')}
