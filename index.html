@@ -153,6 +153,7 @@ button,input,select{font:inherit;color:inherit}
 .pp-conf{border:1px solid var(--danger);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:14px}.pp-conf p{margin:0}
 .sel-tools{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 6px;font-size:14px}.sel-tools>span{display:flex;gap:14px;flex-wrap:wrap}
 .sel-ck{display:inline-flex;width:20px;height:20px;box-sizing:border-box;border:2px solid currentColor;border-radius:5px;margin-right:10px;vertical-align:-4px;align-items:center;justify-content:center;font-size:14px;line-height:1;flex:none}.sel-ck.on{background:var(--ac);border-color:var(--ac);color:var(--ac-ink)}.rw.selon{outline:2px solid var(--ac);outline-offset:-2px}
+.rw-main{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #selbar{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(0,0,0,.12);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}#selbar .in{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px}#selbar .row{display:flex;gap:8px}#selbar .btn{flex:1;padding-left:6px;padding-right:6px}body.selmode .dock{display:none}
 .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .row2 .btn{flex:1 1 130px}
@@ -796,7 +797,7 @@ function renderList(){
   if(!q&&Object.keys(ui.opens).length>1)html='<div class="ac-tools"><button type="button" class="ac-all" data-act="close-all">Fechar todas</button></div>'+html;
   if(db.papeis.length&&!nq)html=(ui.sel
     ?'<div class="sel-tools"><b>'+Object.keys(ui.sel.ids).length+' marcados</b><span><button type="button" class="ac-all" data-act="sel-all">Marcar todos ('+P.length+')</button><button type="button" class="ac-all" data-act="sel-none">Desmarcar</button><button type="button" class="ac-all" data-act="sel-off">Cancelar</button></span></div>'
-    :'<div class="sel-tools"><span></span><button type="button" class="ac-all" data-act="sel-on">Selecionar vários</button></div>')+html;
+    :'')+html;
   if(!db.papeis.length)html+='<p class="empty-all">Sua agenda está vazia. Toque em “+ Novo contato” para começar.</p>';
   else if(narrow&&!P.length&&!nq)html+='<p class="empty-all">'+((ui.obra&&!q&&!ui.fcat&&!ui.fserv&&!ui.fnota)?'Nenhum contato nesta obra ainda. Toque em “+ Novo contato” para adicionar.':'Nada encontrado com esses filtros.')+(ui.obra&&(q||ui.fcat||ui.fserv||ui.fnota)?' <button type="button" class="lnk" data-obra-todas="1">Buscar em todas as obras</button>':'')+'</p>';
   acc.innerHTML=html;syncSel();
@@ -1222,7 +1223,25 @@ overlay.addEventListener('click',function(e){if(e.target===overlay)closeSheet()}
 document.addEventListener('keydown',function(e){
   if(e.key==='Escape'&&!overlay.hidden)closeSheet();
 });
+/* segurar um contato (~0,5 s) abre a seleção de vários, com ele já marcado */
+(function(){
+  var tm=null,x0=0,y0=0;
+  function stop(){clearTimeout(tm);tm=null}
+  acc.addEventListener('pointerdown',function(e){
+    var b=e.target.closest('.rw-main[data-act="row"]');if(!b||ui.sel||e.button>0)return;
+    x0=e.clientX;y0=e.clientY;stop();
+    tm=setTimeout(function(){
+      tm=null;ui.sel={ids:{}};ui.sel.ids[b.dataset.id]=1;acc._lp=Date.now();
+      try{if(navigator.vibrate)navigator.vibrate(25)}catch(er){}
+      renderList();
+    },500);
+  });
+  acc.addEventListener('pointermove',function(e){if(tm&&(Math.abs(e.clientX-x0)>10||Math.abs(e.clientY-y0)>10))stop()});
+  ['pointerup','pointercancel','pointerleave','scroll'].forEach(function(n){acc.addEventListener(n,stop,true)});
+  acc.addEventListener('contextmenu',function(e){if(e.target.closest('.rw-main'))e.preventDefault()});
+})();
 acc.addEventListener('click',function(e){
+  if(acc._lp){var inRow=e.target.closest('.rw-main');if(inRow&&Date.now()-acc._lp<600){acc._lp=0;e.preventDefault();return}if(!inRow)acc._lp=0}
   var el=e.target.closest('[data-act]');if(!el)return;
   var a=el.dataset.act;
   if(a==='sel-on'){ui.sel={ids:{}};renderList();return}
