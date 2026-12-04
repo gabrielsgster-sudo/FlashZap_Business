@@ -805,7 +805,7 @@ function renderList(){
     :'')+html;
   if(!db.papeis.length)html+='<p class="empty-all">Sua agenda está vazia. Toque em “+ Novo contato” para começar.</p>';
   else if(narrow&&!P.length&&!nq)html+='<p class="empty-all">'+((ui.obra&&!q&&!ui.fcat&&!ui.fserv&&!ui.fnota)?'Nenhum contato nesta obra ainda. Toque em “+ Novo contato” para adicionar.':'Nada encontrado com esses filtros.')+(ui.obra&&(q||ui.fcat||ui.fserv||ui.fnota)?' <button type="button" class="lnk" data-obra-todas="1">Buscar em todas as obras</button>':'')+'</p>';
-  acc.innerHTML=html;syncSel();
+  acc.innerHTML=html;syncSel();syncBack();
 }
 var f0=db.categorias.find(function(c){return db.papeis.some(function(p){return p.categoria===c.id})});
 ui.opens={}; /* ao abrir ou atualizar, todos os setores começam recolhidos */
@@ -845,6 +845,37 @@ function renderChrome(){
   else b.hidden=true;
 }
 function render(){sortLists();renderChrome();renderList();if(S.type)refreshSheet()}
+
+/* ---------- gesto de voltar do Android (deslizar da borda) ----------
+   Cada "voltar" desfaz um nível: janela aberta, seleção, setores abertos, Favoritos.
+   Só na tela inicial (tudo recolhido, nada marcado) o "voltar" sai do app. */
+var backIgnore=false;
+function backNonPrimary(){
+  if(document.body.classList.contains('auth-lock'))return false;
+  return !overlay.hidden||!!ui.sel||!!ui.favs||Object.keys(ui.opens).length>0||Object.keys(ui.sopen).some(function(k){return ui.sopen[k]});
+}
+function syncBack(){
+  try{
+    var marca=history.state&&history.state.fz,np=backNonPrimary();
+    if(np&&!marca)history.pushState({fz:1},'',location.href);
+    else if(!np&&marca){backIgnore=true;history.back()}
+  }catch(e){}
+}
+function backStep(){
+  if(!overlay.hidden){
+    if(S.type==='contact'&&(S.editing||S.confirm||S.adding||S.editObra||S.editCat||S.editServ||S.newCatFor||S.newServFor)){
+      S.editing=false;S.confirm=null;S.adding=false;S.editObra=null;S.editCat=null;S.editServ=null;S.newCatFor=null;S.newServFor=null;S.editDraft=null;S.mergeTel=null;refreshSheet();return true}
+    if(S.type==='bulk'&&(S.newing||S.pick)){S.newing=false;S.pick=false;refreshSheet();return true}
+    closeSheet();return true}
+  if(ui.sel){ui.sel=null;renderList();return true}
+  if(ui.favs){ui.favs=false;render();syncDock();window.scrollTo({top:0});return true}
+  if(Object.keys(ui.opens).length||Object.keys(ui.sopen).some(function(k){return ui.sopen[k]})){ui.opens={};ui.sopen={};renderList();window.scrollTo({top:0});return true}
+  return false;
+}
+window.addEventListener('popstate',function(){
+  if(backIgnore){backIgnore=false;return}
+  if(backStep())syncBack();
+});
 
 /* ---------- ações sobre vínculos ---------- */
 function moveNew(id){
@@ -919,10 +950,10 @@ function addPapeis(tel,f){
 
 /* ---------- janelas ---------- */
 var overlay=$('#overlay'),sheet=$('#sheet');
-function openSheet(){overlay.hidden=false;document.body.classList.add('lock');refreshSheet(true)}
+function openSheet(){overlay.hidden=false;document.body.classList.add('lock');refreshSheet(true);syncBack()}
 function closeSheet(){
   if(S.type==='contact'&&S.back){var bk=S.back;S={type:'rate',rateObra:bk.rateObra,rateCat:bk.rateCat};refreshSheet();sheet.scrollTop=bk.scroll||0;return}
-  overlay.hidden=true;document.body.classList.remove('lock');S={type:null}}
+  overlay.hidden=true;document.body.classList.remove('lock');S={type:null};syncBack()}
 function refreshSheet(focus){
   if(!S.type)return;
   var top=sheet.scrollTop;
