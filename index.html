@@ -244,7 +244,7 @@ body:not(.auth-lock) #auth{display:none}
 'use strict';
 /* Entrada por link enviado ao e-mail (Firebase). Só acessa quem está na lista "licencas" do Firestore. */
 var CFG={sessionDays:7,maxDevices:2,resendSeconds:30,checkSeconds:60};
-var SKEY='flashzap.auth',DKEY='flashzap.device',EKEY='flashzap.emailLink',VKEY='flashzap.verified',PKEY='flashzap.plano',NKEY='flashzap.pend';
+var SKEY='flashzap.auth',DKEY='flashzap.device',EKEY='flashzap.emailLink',VKEY='flashzap.verified',PKEY='flashzap.plano',NKEY='flashzap.pend',FKEY='flashzap.foiilim';
 var $=function(s){return document.querySelector(s)};
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -327,7 +327,7 @@ async function completeLink(mail){
   lsDel(EKEY);pendingLink=false;btn.textContent='Enviar link de acesso';btn.disabled=false;cleanUrl();msg('');unlock();startWatch();
 }
 function logout(reasonKeyOrText){
-  var prev=readSession();lsDel(SKEY);lsDel(VKEY);lsDel(PKEY);stopWatch();cloudOut();lock();show(1);
+  var prev=readSession();lsDel(SKEY);lsDel(VKEY);lsDel(PKEY);lsDel(FKEY);stopWatch();cloudOut();lock();show(1);
   if(prev&&prev.email)$('#authEmail').value=prev.email;
   msg(REASON[reasonKeyOrText]||reasonKeyOrText||'',false);
 }
@@ -391,8 +391,9 @@ async function cloudStart(u){
   cloudUser=u;cloudRef=ref;
   var dadosNuvem='';try{var sd=snap.exists?(snap.data()||{}):{};cloudSeen=String(sd.atualizadoEm||'');dadosNuvem=String(sd.dados||'')}catch(e){cloudSeen=''}
   window.fzPlano='';
-  try{var lic=await fbDb.collection('licencas').doc(String(u.email||'').toLowerCase()).get();if(lic.exists)window.fzPlano=String((lic.data()||{}).plano||'').toLowerCase()}catch(e){window.fzPlano=lsGet(PKEY)||''}
-  lsSet(PKEY,window.fzPlano||'');
+  window.fzFoiIlim=false;
+  try{var lic=await fbDb.collection('licencas').doc(String(u.email||'').toLowerCase()).get();if(lic.exists){window.fzPlano=String((lic.data()||{}).plano||'').toLowerCase();window.fzFoiIlim=!!(lic.data()||{}).foiIlimitado}}catch(e){window.fzPlano=lsGet(PKEY)||'';window.fzFoiIlim=lsGet(FKEY)==='1'}
+  lsSet(PKEY,window.fzPlano||'');lsSet(FKEY,window.fzFoiIlim?'1':'');
   try{if(window.fzApp&&window.fzApp.render)window.fzApp.render()}catch(e){}
   var app=window.fzApp;
   var ow=lsGet('flashzap.owner');
@@ -480,7 +481,7 @@ function liberar(){msg('');show(1);unlock();startWatch()}
 function semRede(){
   /* sem internet: só abre se o acesso foi confirmado nos últimos 7 dias neste aparelho */
   var vt=parseInt(lsGet(VKEY)||'0',10);
-  if(vt&&(Date.now()-vt)<CFG.sessionDays*864e5){window.fzPlano=lsGet(PKEY)||'';liberar();return}
+  if(vt&&(Date.now()-vt)<CFG.sessionDays*864e5){window.fzPlano=lsGet(PKEY)||'';window.fzFoiIlim=lsGet(FKEY)==='1';liberar();return}
   show(1);msg(REASON.network);
 }
 async function restoreCloud(){
@@ -966,10 +967,13 @@ function setServico(id,sv){
 var LIMITE_UNICO=3,PLANO_URL='https://flashzapbusiness.com.br/';
 function maxObras(){return window.fzPlano==='anual'?Infinity:LIMITE_UNICO}
 function obraNova(nome){nome=(nome||'').trim();return !!nome&&!db.obras.some(function(o){return o.nome.toLowerCase()===nome.toLowerCase()})}
-function limiteImport(d){var n=(d.exemplo?0:(d.obras||[]).length);return n>maxObras()?'A cópia tem '+n+' obras e o seu plano inclui até '+LIMITE_UNICO+'.':''}
+function limiteImport(d){var n=(d.exemplo?0:(d.obras||[]).length);if(window.fzFoiIlim)return ''; /* voltou do Ilimitado: restaura a própria cópia com todas as obras */
+  return n>maxObras()?'A cópia tem '+n+' obras e o seu plano inclui até '+LIMITE_UNICO+'.':''}
 function obrasReais(){return temExemplos()?0:db.obras.length}
 function limiteObra(nome){
   if(!obraNova(nome)||obrasReais()<maxObras())return '';
+  var tem=obrasReais();
+  if(tem>LIMITE_UNICO)return 'Seu plano inclui até '+LIMITE_UNICO+' obras e você tem '+tem+'. Para criar uma nova, fique com no máximo '+(LIMITE_UNICO-1)+' ou conheça o plano Ilimitado.';
   return 'Seu plano inclui até '+LIMITE_UNICO+' obras. Apague uma obra que não usa mais ou conheça o plano anual, com obras ilimitadas.';
 }
 function ensureObra(nome){
