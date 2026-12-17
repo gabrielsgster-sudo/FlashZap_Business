@@ -140,6 +140,14 @@ button,input,select{font:inherit;color:inherit}
 .chipbtn[aria-pressed="true"],.chipbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chipbtn.novo{border:2px dashed var(--ac);background:transparent;font-weight:700;color:var(--ink)}
 .chipbtn.novo::first-letter{color:var(--ac);font-size:1.2em}
+/* lista por letra, em 2 colunas (tela Classificar) */
+.az-busca{width:100%;height:44px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;padding:0 12px;font-size:16px}
+.az{column-count:2;column-gap:14px;margin-top:8px}
+.azg{break-inside:avoid;margin-bottom:8px}
+.azl{font:700 22px/1 var(--font-d);color:var(--ac-txt);border-bottom:1px solid var(--line);padding:2px 0 4px;margin-bottom:2px}
+.azi{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;font-size:15px;padding:9px 6px;border-radius:8px;cursor:pointer}
+.azi.on{background:var(--ink);color:var(--bg);font-weight:700}
+.az-nada{margin:10px 0 0;font-size:14px}
 .chipbtn[data-h]{border-left:6px solid hsl(var(--h) 60% 55%)}
 .hint{margin:8px 0 0;font-size:13px;color:var(--ok)}
 .pps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -787,21 +795,34 @@ function syncSel(){
   document.body.classList.add('selmode');b.hidden=false;
   b.innerHTML='<div class="in"><b>'+(n?n+(n===1?' contato marcado':' contatos marcados'):'Marque os contatos na lista')+'</b><div class="row"><button class="btn primary" data-act="bulk-obra"'+d+'>Mudar obra</button><button class="btn primary" data-act="bulk-cls"'+d+'>Classificar</button></div></div>';
 }
+function semAcento(t){return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function listaAZ(qual){
+  var q=qual==='cat'?S.qCat:S.qServ,sel=qual==='cat'?S.cat:S.serv,nq=semAcento(q.trim()),act=qual==='cat'?'cls-cat':'cls-serv';
+  var itens=(qual==='cat'?db.categorias.map(function(c){return [c.id,c.nome]}):db.servicos.map(function(v){return [v,v]}))
+    .filter(function(o){return !nq||semAcento(o[1]).indexOf(nq)>=0})
+    .sort(function(a,b){return String(a[1]).localeCompare(String(b[1]),'pt-BR',{sensitivity:'base'})});
+  var nm=qual==='cat'?S.newCat:S.newServ,h='';
+  if(sel==='__new'&&nm)h+='<div class="azg"><div class="azl">+</div><button type="button" class="azi on" data-act="'+act+'" data-v="__new">'+esc(nm)+' (novo)</button></div>';
+  var g={},ks=[];
+  itens.forEach(function(o){var k=(semAcento(o[1]).charAt(0)||'#').toUpperCase();if(!g[k]){g[k]=[];ks.push(k)}g[k].push(o)});
+  h+=ks.map(function(k){return '<div class="azg"><div class="azl">'+esc(k)+'</div>'+g[k].map(function(o){return '<button type="button" class="azi'+(sel===o[0]?' on':'')+'" data-act="'+act+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>'}).join('')+'</div>'}).join('');
+  var exato=itens.some(function(o){return semAcento(o[1])===nq});
+  var out='<div class="az">'+h+'</div>';
+  if(!itens.length)out+='<p class="mut az-nada">Nada encontrado.</p>';
+  if(nq&&!exato)out+='<div class="row2" style="margin-top:6px"><button type="button" class="chipbtn novo" data-act="cls-mk-'+qual+'">+ Criar “'+esc(q.trim())+'”</button></div>';
+  else if(!nq)out+='<div class="row2" style="margin-top:6px"><button type="button" class="chipbtn novo" data-act="cls-mk-'+qual+'-vazio">'+(qual==='cat'?'+ Novo setor':'+ Nova função')+'</button></div>';
+  return out;
+}
 function sheetBulkCls(){
   var n=bulkIds().length,t=n+(n===1?' contato':' contatos');
-  function chips(opts,sel,act,novoAct,novoTxt,qual){
-    return '<div class="chips">'+opts.map(function(o){return '<button type="button" class="chipbtn'+(sel===o[0]?' on':'')+'" data-act="'+act+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>'}).join('')
-      +(S.newing===qual?'':'<button type="button" class="chipbtn novo'+(sel==='__new'?' on':'')+'" data-act="'+novoAct+'">'+novoTxt+'</button>')+'</div>'
-      +(S.newing===qual?'<span class="confirm" style="margin-top:8px"><input id="cls-new" placeholder="'+(qual==='cat'?'Nome do novo setor':'Nome da nova função')+'" autocomplete="off" style="flex:1;min-width:0;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:0 10px;font-size:16px"><button class="btn sm primary" data-act="cls-new-ok">Usar</button><button class="btn sm" data-act="cls-new-no">Cancelar</button></span>':'');
+  function bloco(qual,rot,ph){
+    var q=qual==='cat'?S.qCat:S.qServ;
+    return '<div class="field"><label>'+rot+'</label><input class="az-busca" id="cls-q-'+qual+'" data-qual="'+qual+'" placeholder="'+ph+'" autocomplete="off" value="'+esc(q)+'"><div id="cls-lista-'+qual+'">'+listaAZ(qual)+'</div></div>';
   }
-  var cats=db.categorias.map(function(c){return [c.id,c.nome]}),servs=db.servicos.map(function(v){return [v,v]});
   var h='<div class="sh-head"><div><h2>Classificar</h2><p class="mut">'+t+(n===1?' marcado':' marcados')+'</p></div><button class="x" data-act="close" aria-label="Fechar">×</button></div>'
-    +'<div class="field"><label>Setor</label>'+chips(cats,S.cat,'cls-cat','cls-new-cat','+ Novo setor','cat')+'</div>'
-    +'<div class="field"><label>Função</label>'+chips(servs,S.serv,'cls-serv','cls-new-serv','+ Nova função','serv')+'</div>';
+    +bloco('cat','Setor','Buscar setor...')+bloco('serv','Função','Buscar função...');
   var cn=S.cat==='__new'?S.newCat:(db.categorias.find(function(c){return c.id===S.cat})||{}).nome,sn=S.serv==='__new'?S.newServ:S.serv;
-  if(cn&&sn){
-    h+='<div class="pp-conf" role="alert"><p><b>Classificar '+t+' como '+esc(cn)+' · '+esc(sn)+'?</b></p><p>A obra de cada um continua como está.</p></div>';
-  }
+  if(cn&&sn)h+='<div class="pp-conf" role="alert"><p><b>Classificar '+t+' como '+esc(cn)+' · '+esc(sn)+'?</b></p><p>A obra de cada um continua como está.</p></div>';
   h+='<div class="row2 fixo"><button class="btn primary" data-act="cls-yes"'+(cn&&sn?'':' disabled')+'>'+(cn&&sn?'Sim, aplicar a '+n:'Escolha o setor e a função')+'</button><button class="btn" data-act="close">Cancelar</button></div>';
   return h;
 }
@@ -1042,6 +1063,7 @@ function addPapeis(tel,f){
 
 /* ---------- janelas ---------- */
 var overlay=$('#overlay'),sheet=$('#sheet');
+sheet.addEventListener('input',function(e){var t=e.target;if(!t||!t.classList||!t.classList.contains('az-busca')||S.type!=='bulk')return;var qual=t.dataset.qual;if(qual==='cat')S.qCat=t.value;else S.qServ=t.value;var c=$('#cls-lista-'+qual);if(c)c.innerHTML=listaAZ(qual)});
 function openSheet(){overlay.hidden=false;document.body.classList.add('lock');refreshSheet(true);syncBack()}
 function closeSheet(){
   if(S.type==='contact'&&S.back){var bk=S.back;S={type:'rate',rateObra:bk.rateObra,rateCat:bk.rateCat};refreshSheet();sheet.scrollTop=bk.scroll||0;return}
@@ -1403,7 +1425,7 @@ acc.addEventListener('click',function(e){
 $('#selbar').addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el||el.disabled||!ui.sel||!bulkIds().length)return;
   var k=el.dataset.act.replace('bulk-','');if(k!=='obra'&&k!=='cls')return;
-  S={type:'bulk',kind:k,pick:false,val:null,cat:'',serv:'',newCat:'',newServ:'',newing:''};openSheet();
+  S={type:'bulk',kind:k,pick:false,val:null,cat:'',serv:'',newCat:'',newServ:'',qCat:'',qServ:''};openSheet();
 });
 $('#banner').addEventListener('click',function(e){
   if(e.target.closest('[data-act="clear-ex"]'))clearExamples();
@@ -1529,13 +1551,11 @@ sheet.addEventListener('click',function(e){
     if(S.kind==='obra'){var lm=limiteObra(bnm);if(lm)return toast(lm)}
     S.val='__new';S.newName=bnm;S.pick=true;S.newing=false;refreshSheet()}
   else if(a==='bulk-yes')bulkApply();
-  else if(a==='cls-cat'){S.cat=el.dataset.v;S.newing='';refreshSheet()}
-  else if(a==='cls-serv'){S.serv=el.dataset.v;S.newing='';refreshSheet()}
-  else if(a==='cls-new-cat'||a==='cls-new-serv'){S.newing=a==='cls-new-cat'?'cat':'serv';refreshSheet();var cn1=$('#cls-new');if(cn1)cn1.focus()}
-  else if(a==='cls-new-no'){S.newing='';refreshSheet()}
-  else if(a==='cls-new-ok'){var cnm=($('#cls-new')||{value:''}).value.trim();if(!cnm)return toast('Digite o nome');
-    if(S.newing==='cat'){S.cat='__new';S.newCat=cnm}else{S.serv='__new';S.newServ=cnm}
-    S.newing='';refreshSheet()}
+  else if(a==='cls-cat'){S.cat=el.dataset.v;refreshSheet()}
+  else if(a==='cls-serv'){S.serv=el.dataset.v;refreshSheet()}
+  else if(a==='cls-mk-cat'||a==='cls-mk-serv'){var mq=a==='cls-mk-cat'?S.qCat.trim():S.qServ.trim();if(!mq)return;
+    if(a==='cls-mk-cat'){S.cat='__new';S.newCat=mq;S.qCat=''}else{S.serv='__new';S.newServ=mq;S.qServ=''}refreshSheet()}
+  else if(a==='cls-mk-cat-vazio'||a==='cls-mk-serv-vazio'){var qq=a==='cls-mk-cat-vazio'?'cat':'serv',inp=$('#cls-q-'+qq);if(inp){inp.focus();toast('Digite o nome e toque em Criar')}}
   else if(a==='cls-yes')clsApply();
   else if(a==='rm-papel-yes'){db.papeis=db.papeis.filter(function(p){return p.id!==id});S.confirm=null;
     if(!db.papeis.some(function(p){return p.tel===S.tel})){db.contatos=db.contatos.filter(function(c){return c.tel!==S.tel});closeSheet()}
