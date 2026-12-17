@@ -146,8 +146,12 @@ button,input,select{font:inherit;color:inherit}
 .azg{break-inside:avoid;margin-bottom:8px}
 .azl{font:700 22px/1 var(--font-d);color:var(--ac-txt);border-bottom:1px solid var(--line);padding:2px 0 4px;margin-bottom:2px}
 .azi{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;font-size:15px;padding:9px 6px;border-radius:8px;cursor:pointer}
-.azi.on{background:var(--ink);color:var(--bg);font-weight:700}
+.azi.on,.azi[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:700}
 .az-nada{margin:10px 0 0;font-size:14px}
+.azi[hidden],.azg[hidden]{display:none}
+#sheet .field.az-card{border:1px solid var(--line);border-radius:12px;padding:0 12px 12px;margin:14px 0}
+#sheet .field.az-card>label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 -12px 10px;padding:12px;background:color-mix(in srgb,var(--ac) 14%,transparent);border-radius:12px 12px 0 0;font:700 24px/1 var(--font-d);text-transform:uppercase;letter-spacing:.04em;color:var(--ink)}
+#sheet .field.az-card>label span{font-family:var(--font-b);font-size:15px;font-weight:600;line-height:1.2;text-transform:none;letter-spacing:0;color:var(--ac-txt);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chipbtn[data-h]{border-left:6px solid hsl(var(--h) 60% 55%)}
 .hint{margin:8px 0 0;font-size:13px;color:var(--ok)}
 .pps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -815,9 +819,10 @@ function listaAZ(qual){
 }
 function sheetBulkCls(){
   var n=bulkIds().length,t=n+(n===1?' contato':' contatos');
+  var cn0=S.cat==='__new'?S.newCat:(db.categorias.find(function(c){return c.id===S.cat})||{}).nome,sn0=S.serv==='__new'?S.newServ:S.serv;
   function bloco(qual,rot,ph){
-    var q=qual==='cat'?S.qCat:S.qServ;
-    return '<div class="field"><label>'+rot+'</label><input class="az-busca" id="cls-q-'+qual+'" data-qual="'+qual+'" placeholder="'+ph+'" autocomplete="off" value="'+esc(q)+'"><div id="cls-lista-'+qual+'">'+listaAZ(qual)+'</div></div>';
+    var q=qual==='cat'?S.qCat:S.qServ,esc0=qual==='cat'?cn0:sn0;
+    return '<div class="field az-card"><label>'+rot+'<span>'+(esc0?'✓ '+esc(esc0):(qual==='cat'?'escolha um':'escolha uma'))+'</span></label><input class="az-busca" id="cls-q-'+qual+'" data-qual="'+qual+'" placeholder="'+ph+'" autocomplete="off" value="'+esc(q)+'"><div id="cls-lista-'+qual+'">'+listaAZ(qual)+'</div></div>';
   }
   var h='<div class="sh-head"><div><h2>Classificar</h2><p class="mut">'+t+(n===1?' marcado':' marcados')+'</p></div><button class="x" data-act="close" aria-label="Fechar">×</button></div>'
     +bloco('cat','Setor','Buscar setor...')+bloco('serv','Função','Buscar função...');
@@ -1063,7 +1068,12 @@ function addPapeis(tel,f){
 
 /* ---------- janelas ---------- */
 var overlay=$('#overlay'),sheet=$('#sheet');
-sheet.addEventListener('input',function(e){var t=e.target;if(!t||!t.classList||!t.classList.contains('az-busca')||S.type!=='bulk')return;var qual=t.dataset.qual;if(qual==='cat')S.qCat=t.value;else S.qServ=t.value;var c=$('#cls-lista-'+qual);if(c)c.innerHTML=listaAZ(qual)});
+sheet.addEventListener('input',function(e){var t=e.target;
+  if(t&&(t.id==='f-cat-new'||t.id==='f-serv-new')){resumoPapel();return}
+  if(t&&t.dataset&&t.dataset.filtro){var nq=semAcento(t.value.trim()),box=$('#'+t.dataset.filtro);if(!box)return;
+    Array.prototype.forEach.call(box.querySelectorAll('.azi'),function(b){b.hidden=!!nq&&b.dataset.n.indexOf(nq)<0});
+    Array.prototype.forEach.call(box.querySelectorAll('.azg'),function(g){g.hidden=!g.querySelector('.azi:not([hidden])')});return}
+  if(!t||!t.classList||!t.classList.contains('az-busca')||S.type!=='bulk')return;var qual=t.dataset.qual;if(qual==='cat')S.qCat=t.value;else S.qServ=t.value;var c=$('#cls-lista-'+qual);if(c)c.innerHTML=listaAZ(qual)});
 function openSheet(){overlay.hidden=false;document.body.classList.add('lock');refreshSheet(true);syncBack()}
 function closeSheet(){
   if(S.type==='contact'&&S.back){var bk=S.back;S={type:'rate',rateObra:bk.rateObra,rateCat:bk.rateCat};refreshSheet();sheet.scrollTop=bk.scroll||0;return}
@@ -1076,12 +1086,24 @@ function refreshSheet(focus){
   sheet.scrollTop=top;
   if(focus){var f=sheet.querySelector('input:not([type=file]),button.x');if(f&&S.type!=='contact')f.focus()}
 }
+function azMarcavel(id,itens){
+  var ord=itens.slice().sort(function(a,b){return String(a[1]).localeCompare(String(b[1]),'pt-BR',{sensitivity:'base'})}),g={},ks=[];
+  ord.forEach(function(o){var k=(semAcento(o[1]).charAt(0)||'#').toUpperCase();if(!g[k]){g[k]=[];ks.push(k)}g[k].push(o)});
+  return '<div class="az" id="'+id+'">'+ks.map(function(k){return '<div class="azg"><div class="azl">'+esc(k)+'</div>'+g[k].map(function(o){return '<button type="button" class="azi" aria-pressed="false" data-act="tog" data-v="'+esc(o[0])+'" data-n="'+esc(semAcento(o[1]))+'">'+esc(o[1])+'</button>'}).join('')+'</div>'}).join('')+'</div>';
+}
+function resumoPapel(){
+  [['f-cats','f-cat-new','sum-cats','escolha um ou mais'],['f-servs','f-serv-new','sum-servs','escolha uma ou mais']].forEach(function(x){
+    var sp=$('#'+x[2]);if(!sp)return;
+    var nomes=Array.prototype.map.call(sheet.querySelectorAll('#'+x[0]+' [aria-pressed="true"]'),function(b){return b.textContent}).concat(($('#'+x[1])||{value:''}).value.split(',').map(function(t){return t.trim()}).filter(Boolean));
+    sp.textContent=nomes.length?'✓ '+(nomes.length>2?nomes.length+' escolhidos':nomes.join(', ')):x[3];
+  });
+}
 function papelFields(){
   var opts=db.categorias.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>'}).join('');
   var pre=realObra(),oo=db.obras.map(function(o){return '<option value="'+esc(o.id)+'"'+(o.id===pre?' selected':'')+'>'+esc(o.nome)+'</option>'}).join('');
   return '<div class="field"><label for="f-obra">Obra</label><select id="f-obra"><option value="">Sem obra</option>'+oo+'<option value="__new">+ Nova obra…</option></select><input id="f-obra-new" placeholder="Nome da nova obra" autocomplete="off" hidden></div>'
-   +'<div class="field"><label>Setor (pode marcar mais de um)</label><div class="chips" id="f-cats">'+db.categorias.map(function(c,i){return '<button type="button" class="chipbtn" aria-pressed="false" data-act="tog" data-v="'+esc(c.id)+'">'+esc(c.nome)+'</button>'}).join('')+'</div><input id="f-cat-new" placeholder="Outro setor (separe por vírgula)" autocomplete="off"></div>'
-   +'<div class="field"><label>Função (pode marcar mais de uma)</label><div class="chips" id="f-servs">'+db.servicos.map(function(s){return '<button type="button" class="chipbtn" aria-pressed="false" data-act="tog" data-v="'+esc(s)+'">'+esc(s)+'</button>'}).join('')+'</div><input id="f-serv-new" placeholder="Outra função (separe por vírgula)" autocomplete="off"></div>'+'<p class="note"><button type="button" class="btn sm" data-act="open-lists">Excluir ou renomear setores e funções</button></p>';
+   +'<div class="field az-card"><label>Setor<span id="sum-cats">escolha um ou mais</span></label><input class="az-busca" data-filtro="f-cats" placeholder="Buscar setor..." autocomplete="off">'+azMarcavel('f-cats',db.categorias.map(function(c){return [c.id,c.nome]}))+'<input id="f-cat-new" placeholder="Outro setor (separe por vírgula)" autocomplete="off" style="margin-top:10px"></div>'
+   +'<div class="field az-card"><label>Função<span id="sum-servs">escolha uma ou mais</span></label><input class="az-busca" data-filtro="f-servs" placeholder="Buscar função..." autocomplete="off">'+azMarcavel('f-servs',db.servicos.map(function(v){return [v,v]}))+'<input id="f-serv-new" placeholder="Outra função (separe por vírgula)" autocomplete="off" style="margin-top:10px"></div>'+'<p class="note"><button type="button" class="btn sm" data-act="open-lists">Excluir ou renomear setores e funções</button></p>';
 }
 function readPapelFields(){
   var servs=Array.prototype.map.call(sheet.querySelectorAll('#f-servs [aria-pressed="true"]'),function(b){return b.dataset.v}).concat($('#f-serv-new').value.split(',').map(function(s){return s.trim()}).filter(Boolean));
@@ -1507,7 +1529,7 @@ sheet.addEventListener('click',function(e){
   if(a==='close')closeSheet();
   else if(a==='rate-sort'){ui.rateSort=ui.rateSort==='nota'?'az':'nota';lsSet('flashzap.ratesort',ui.rateSort);refreshSheet()}
   else if(a==='rate-open'){var bk={rateObra:S.rateObra,rateCat:S.rateCat,scroll:sheet.scrollTop};S={type:'contact',tel:el.dataset.tel,adding:false,editing:false,confirm:null,back:bk};refreshSheet();sheet.scrollTop=0}
-  else if(a==='tog')el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')==='true'?'false':'true');
+  else if(a==='tog'){el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')==='true'?'false':'true');resumoPapel()}
   else if(a==='move'){S.editCat=null;S.newCatFor=null;movePapel(id,el.dataset.cat);refreshSheet()}
   else if(a==='cat-edit'){S.editCat=id;refreshSheet()}
   else if(a==='obra-edit'){S.editObra=id;refreshSheet()}
