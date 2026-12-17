@@ -157,6 +157,8 @@ button,input,select{font:inherit;color:inherit}
 #selbar{position:fixed;left:0;right:0;bottom:0;z-index:31;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(0,0,0,.12);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}#selbar .in{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:8px}#selbar .row{display:flex;gap:8px}#selbar .btn{flex:1;padding-left:6px;padding-right:6px}body.selmode .dock{display:none}
 .row2{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
 .row2 .btn{flex:1 1 130px}
+/* botões de salvar/cancelar ficam sempre visíveis no rodapé da janela, mesmo com o formulário comprido */
+#sheet>.row2.fixo{position:sticky;bottom:calc(-24px - env(safe-area-inset-bottom,0px));z-index:2;background:var(--surface);margin-left:-18px;margin-right:-18px;padding:10px 18px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
 .li{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .li input{flex:1}
@@ -783,9 +785,28 @@ function syncSel(){
   if(!ui.sel){b.hidden=true;b.innerHTML='';document.body.classList.remove('selmode');return}
   var n=bulkIds().length,d=n?'':' disabled';
   document.body.classList.add('selmode');b.hidden=false;
-  b.innerHTML='<div class="in"><b>'+(n?n+(n===1?' contato marcado':' contatos marcados'):'Marque os contatos na lista')+'</b><div class="row"><button class="btn primary" data-act="bulk-obra"'+d+'>Mudar obra</button><button class="btn" data-act="bulk-cat"'+d+'>Mudar setor</button><button class="btn" data-act="bulk-serv"'+d+'>Mudar função</button></div></div>';
+  b.innerHTML='<div class="in"><b>'+(n?n+(n===1?' contato marcado':' contatos marcados'):'Marque os contatos na lista')+'</b><div class="row"><button class="btn primary" data-act="bulk-obra"'+d+'>Mudar obra</button><button class="btn" data-act="bulk-cls"'+d+'>Classificar</button></div></div>';
+}
+function sheetBulkCls(){
+  var n=bulkIds().length,t=n+(n===1?' contato':' contatos');
+  function chips(opts,sel,act,novoAct,novoTxt,qual){
+    return '<div class="chips">'+opts.map(function(o){return '<button type="button" class="chipbtn'+(sel===o[0]?' on':'')+'" data-act="'+act+'" data-v="'+esc(o[0])+'">'+esc(o[1])+'</button>'}).join('')
+      +(S.newing===qual?'':'<button type="button" class="chipbtn novo'+(sel==='__new'?' on':'')+'" data-act="'+novoAct+'">'+novoTxt+'</button>')+'</div>'
+      +(S.newing===qual?'<span class="confirm" style="margin-top:8px"><input id="cls-new" placeholder="'+(qual==='cat'?'Nome do novo setor':'Nome da nova função')+'" autocomplete="off" style="flex:1;min-width:0;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--surface);padding:0 10px;font-size:16px"><button class="btn sm primary" data-act="cls-new-ok">Usar</button><button class="btn sm" data-act="cls-new-no">Cancelar</button></span>':'');
+  }
+  var cats=db.categorias.map(function(c){return [c.id,c.nome]}),servs=db.servicos.map(function(v){return [v,v]});
+  var h='<div class="sh-head"><div><h2>Classificar</h2><p class="mut">'+t+(n===1?' marcado':' marcados')+'</p></div><button class="x" data-act="close" aria-label="Fechar">×</button></div>'
+    +'<div class="field"><label>Setor</label>'+chips(cats,S.cat,'cls-cat','cls-new-cat','+ Novo setor','cat')+'</div>'
+    +'<div class="field"><label>Função</label>'+chips(servs,S.serv,'cls-serv','cls-new-serv','+ Nova função','serv')+'</div>';
+  var cn=S.cat==='__new'?S.newCat:(db.categorias.find(function(c){return c.id===S.cat})||{}).nome,sn=S.serv==='__new'?S.newServ:S.serv;
+  if(cn&&sn){
+    h+='<div class="pp-conf" role="alert"><p><b>Classificar '+t+' como '+esc(cn)+' · '+esc(sn)+'?</b></p><p>A obra de cada um continua como está.</p></div>';
+  }
+  h+='<div class="row2 fixo"><button class="btn primary" data-act="cls-yes"'+(cn&&sn?'':' disabled')+'>'+(cn&&sn?'Sim, aplicar a '+n:'Escolha o setor e a função')+'</button><button class="btn" data-act="close">Cancelar</button></div>';
+  return h;
 }
 function sheetBulk(){
+  if(S.kind==='cls')return sheetBulkCls();
   var n=bulkIds().length,k=S.kind,t=n+(n===1?' contato':' contatos');
   var tit=k==='obra'?'Mudar obra':k==='cat'?'Mudar setor':'Mudar função';
   var opts=k==='obra'?[['','Sem obra']].concat(db.obras.map(function(o){return [o.id,o.nome]})):k==='cat'?db.categorias.map(function(c){return [c.id,c.nome]}):db.servicos.map(function(v){return [v,v]});
@@ -814,6 +835,21 @@ function bulkApply(){
     n++;
   });
   if(k==='cat')ui.opens[v]=true;
+  ui.sel=null;closeSheet();commit();renderList();
+  toast(n+(n===1?' contato atualizado.':' contatos atualizados.'));
+}
+function clsApply(){
+  var ids=bulkIds(),n=0,cid=S.cat==='__new'?ensureCat(S.newCat):S.cat,sv=S.serv==='__new'?ensureServ(S.newServ):S.serv;
+  if(!cid||!sv)return;
+  ids.forEach(function(id){
+    var p=db.papeis.find(function(x){return x.id===id});if(!p||(p.categoria===cid&&p.servico===sv))return;
+    var ent=p.categoria!==cid?[{de:p.categoria,para:cid,em:now()}]:[];
+    var dup=db.papeis.find(function(x){return x!==p&&x.tel===p.tel&&x.obra===p.obra&&x.servico===sv&&x.categoria===cid});
+    if(dup){if(p.nota&&!dup.nota)dup.nota=p.nota;dup.hist=(dup.hist||[]).concat(p.hist||[],ent);db.papeis=db.papeis.filter(function(x){return x!==p})}
+    else{p.hist=(p.hist||[]).concat(ent);p.categoria=cid;p.servico=sv}
+    n++;
+  });
+  ui.opens[cid]=true;
   ui.sel=null;closeSheet();commit();renderList();
   toast(n+(n===1?' contato atualizado.':' contatos atualizados.'));
 }
@@ -1078,7 +1114,7 @@ function sheetRate(){
 function sheetObra(){
   return '<div class="sh-head"><div><h2>Nova obra</h2><p class="mut">Depois é só tocar nela na tela inicial para ver apenas os contatos dessa obra.</p></div><button class="x" data-act="close" aria-label="Fechar">×</button></div>'
    +'<div class="field"><label for="o-nome">Nome da obra</label><input id="o-nome" placeholder="Ex.: Edifício Cristo Rei, MG" autocomplete="off"></div><p class="hint" id="errObra" style="color:var(--danger)" hidden></p>'
-   +'<div class="row2"><button class="btn primary" data-act="save-obra">Criar obra</button><button class="btn" data-act="close">Cancelar</button></div>';
+   +'<div class="row2 fixo"><button class="btn primary" data-act="save-obra">Criar obra</button><button class="btn" data-act="close">Cancelar</button></div>';
 }
 function saveObra(){
   var n=$('#o-nome').value.trim();if(!n)return showErr('#errObra','Digite o nome da obra.');
@@ -1094,7 +1130,7 @@ function sheetNew(){
    +'<div class="field"><label for="f-emp">Empresa</label><input id="f-emp" autocomplete="off"></div>'
    +papelFields()
    +'<p class="hint" id="errNew" style="color:var(--danger)" hidden></p>'
-   +'<div class="row2"><button class="btn primary" data-act="save-new">Salvar contato</button><button class="btn" data-act="close">Cancelar</button></div>'
+   +'<div class="row2 fixo"><button class="btn primary" data-act="save-new">Salvar contato</button><button class="btn" data-act="close">Cancelar</button></div>'
    +'<p style="text-align:center;margin:14px 0 0"><button type="button" class="lnk" data-act="ag-open" style="background:none;border:0;padding:6px;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;cursor:pointer">Importar vários da agenda</button></p>';
 }
 /* ---------- importar da agenda ---------- */
@@ -1214,7 +1250,7 @@ function sheetContact(){
        +(nDup?'<div class="mut">'+nDup+(nDup===1?' já existia e não será duplicado.':' já existiam e não serão duplicados.')+'</div>':'')
        +'<div>'+esc(fmtTel(c.tel))+' → '+esc(fmtTel(mt.tel))+'</div><div class="mut">O número antigo deixa de existir.</div>'
        +'<div class="row2" style="margin-top:0"><button class="btn primary" data-act="merge-yes">Sim, trocar o número</button><button class="btn" data-act="merge-no">Cancelar</button></div></div>';
-    }else h+='<div class="row2"><button class="btn primary" data-act="save-edit">Salvar</button><button class="btn" data-act="cancel-edit">Cancelar</button></div>';
+    }else h+='<div class="row2 fixo"><button class="btn primary" data-act="save-edit">Salvar</button><button class="btn" data-act="cancel-edit">Cancelar</button></div>';
   }else{
     h+='<div class="telrow"><p class="telbig">'+esc(fmtTel(c.tel))+'</p><div class="tbtns"><button class="btn sm" data-act="copytel">Copiar número</button><button class="btn sm ico" data-act="share" aria-label="Compartilhar contato" title="Compartilhar contato"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5.5" r="2.6"/><circle cx="18" cy="18.5" r="2.6"/><path d="m8.3 10.8 7.4-4M8.3 13.2l7.4 4"/></svg></button></div></div><div class="acts"><a class="btn wa" href="https://wa.me/'+c.tel+'" target="_blank" rel="noopener">WhatsApp</a><a class="btn" href="tel:+'+c.tel+'">Ligar</a><button class="btn" data-act="fav">'+(c.fav?'★ Favorito':'☆ Favoritar')+'</button><button class="btn" data-act="edit">Editar</button>'+(S.confirm==='c'?'':'<button class="btn danger" data-act="rm-contact">Excluir contato</button>')+'</div>'
       +(S.confirm==='c'?'<div class="pp-conf" role="alert" style="margin-top:10px"><p><b>Excluir este contato?</b></p><p>'+esc(c.nome||fmtTel(c.tel))+' e '+(ps.length===1?'o serviço dele':'todos os '+ps.length+' serviços dele')+' serão apagados, em todas as obras. Não dá para desfazer.</p><div class="row2" style="margin-top:0"><button class="btn danger" data-act="rm-contact-yes">Sim, excluir contato</button><button class="btn" data-act="rm-no">Cancelar</button></div></div>':'');
@@ -1325,18 +1361,20 @@ document.addEventListener('keydown',function(e){
 (function(){
   var tm=null,x0=0,y0=0;
   function stop(){clearTimeout(tm);tm=null}
+  function ativa(b){
+    if(ui.sel)return;
+    ui.sel={ids:{}};ui.sel.ids[b.dataset.id]=1;acc._lp=Date.now();
+    try{if(navigator.vibrate)navigator.vibrate(25)}catch(er){}
+    renderList();
+  }
   acc.addEventListener('pointerdown',function(e){
     var b=e.target.closest('.rw-main[data-act="row"]');if(!b||ui.sel||e.button>0)return;
     x0=e.clientX;y0=e.clientY;stop();
-    tm=setTimeout(function(){
-      tm=null;ui.sel={ids:{}};ui.sel.ids[b.dataset.id]=1;acc._lp=Date.now();
-      try{if(navigator.vibrate)navigator.vibrate(25)}catch(er){}
-      renderList();
-    },500);
+    tm=setTimeout(function(){tm=null;ativa(b)},400);
   });
   acc.addEventListener('pointermove',function(e){if(tm&&(Math.abs(e.clientX-x0)>10||Math.abs(e.clientY-y0)>10))stop()});
   ['pointerup','pointercancel','pointerleave','scroll'].forEach(function(n){acc.addEventListener(n,stop,true)});
-  acc.addEventListener('contextmenu',function(e){if(e.target.closest('.rw-main'))e.preventDefault()});
+  acc.addEventListener('contextmenu',function(e){var m=e.target.closest('.rw-main');if(m)e.preventDefault();var r=e.target.closest('.rw-main[data-act="row"]');if(r&&!ui.sel){stop();ativa(r)}});
 })();
 acc.addEventListener('click',function(e){
   if(acc._lp){var inRow=e.target.closest('.rw-main');if(inRow&&Date.now()-acc._lp<600){acc._lp=0;e.preventDefault();return}if(!inRow)acc._lp=0}
@@ -1364,8 +1402,8 @@ acc.addEventListener('click',function(e){
 });
 $('#selbar').addEventListener('click',function(e){
   var el=e.target.closest('[data-act]');if(!el||el.disabled||!ui.sel||!bulkIds().length)return;
-  var k=el.dataset.act.replace('bulk-','');if(k!=='obra'&&k!=='cat'&&k!=='serv')return;
-  S={type:'bulk',kind:k,pick:false,val:null};openSheet();
+  var k=el.dataset.act.replace('bulk-','');if(k!=='obra'&&k!=='cls')return;
+  S={type:'bulk',kind:k,pick:false,val:null,cat:'',serv:'',newCat:'',newServ:'',newing:''};openSheet();
 });
 $('#banner').addEventListener('click',function(e){
   if(e.target.closest('[data-act="clear-ex"]'))clearExamples();
@@ -1491,6 +1529,14 @@ sheet.addEventListener('click',function(e){
     if(S.kind==='obra'){var lm=limiteObra(bnm);if(lm)return toast(lm)}
     S.val='__new';S.newName=bnm;S.pick=true;S.newing=false;refreshSheet()}
   else if(a==='bulk-yes')bulkApply();
+  else if(a==='cls-cat'){S.cat=el.dataset.v;S.newing='';refreshSheet()}
+  else if(a==='cls-serv'){S.serv=el.dataset.v;S.newing='';refreshSheet()}
+  else if(a==='cls-new-cat'||a==='cls-new-serv'){S.newing=a==='cls-new-cat'?'cat':'serv';refreshSheet();var cn1=$('#cls-new');if(cn1)cn1.focus()}
+  else if(a==='cls-new-no'){S.newing='';refreshSheet()}
+  else if(a==='cls-new-ok'){var cnm=($('#cls-new')||{value:''}).value.trim();if(!cnm)return toast('Digite o nome');
+    if(S.newing==='cat'){S.cat='__new';S.newCat=cnm}else{S.serv='__new';S.newServ=cnm}
+    S.newing='';refreshSheet()}
+  else if(a==='cls-yes')clsApply();
   else if(a==='rm-papel-yes'){db.papeis=db.papeis.filter(function(p){return p.id!==id});S.confirm=null;
     if(!db.papeis.some(function(p){return p.tel===S.tel})){db.contatos=db.contatos.filter(function(c){return c.tel!==S.tel});closeSheet()}
     commit();toast('Serviço removido')}
