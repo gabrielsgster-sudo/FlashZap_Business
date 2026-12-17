@@ -785,7 +785,7 @@ function syncSel(){
   if(!ui.sel){b.hidden=true;b.innerHTML='';document.body.classList.remove('selmode');return}
   var n=bulkIds().length,d=n?'':' disabled';
   document.body.classList.add('selmode');b.hidden=false;
-  b.innerHTML='<div class="in"><b>'+(n?n+(n===1?' contato marcado':' contatos marcados'):'Marque os contatos na lista')+'</b><div class="row"><button class="btn primary" data-act="bulk-obra"'+d+'>Mudar obra</button><button class="btn" data-act="bulk-cls"'+d+'>Classificar</button></div></div>';
+  b.innerHTML='<div class="in"><b>'+(n?n+(n===1?' contato marcado':' contatos marcados'):'Marque os contatos na lista')+'</b><div class="row"><button class="btn primary" data-act="bulk-obra"'+d+'>Mudar obra</button><button class="btn primary" data-act="bulk-cls"'+d+'>Classificar</button></div></div>';
 }
 function sheetBulkCls(){
   var n=bulkIds().length,t=n+(n===1?' contato':' contatos');
