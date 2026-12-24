@@ -388,12 +388,16 @@ function loadScript(src){return new Promise(function(res,rej){var s=document.cre
 function fbInit(){
   if(fbReady)return fbReady;
   fbReady=(async function(){
+    /* iPhone/iPad: o armazenamento interno (IndexedDB) pode travar a entrada; o Firebase passa a guardar o login no armazenamento simples */
+    var ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+    if(ios){try{Object.defineProperty(window,'indexedDB',{value:undefined,configurable:true})}catch(e){}}
     if(!window.firebase){
       await loadScript(SDK+'firebase-app-compat.js');
       await Promise.all([loadScript(SDK+'firebase-auth-compat.js'),loadScript(SDK+'firebase-firestore-compat.js')]);
     }
     if(!window.firebase.apps.length)window.firebase.initializeApp(FB);
     fbAuth=window.firebase.auth();fbDb=window.firebase.firestore();
+    if(ios){try{fbDb.settings({experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false,merge:true})}catch(e){}}
   })();
   fbReady.catch(function(){fbReady=null});
   return fbReady;
