@@ -415,6 +415,7 @@ function fbInit(){
     }
     if(!window.firebase.apps.length)window.firebase.initializeApp(FB);
     fbAuth=window.firebase.auth();fbDb=window.firebase.firestore();
+    try{fbDb.settings({experimentalForceLongPolling:true,merge:true});dg('teste B: conexão alternativa ligada')}catch(e){dg('não ligou a conexão alternativa: '+dgErr(e))}
   })();
   fbReady.catch(function(){fbReady=null});
   return fbReady;
@@ -436,7 +437,9 @@ async function cloudStart(u){
   var dadosNuvem='';try{var sd=snap.exists?(snap.data()||{}):{};cloudSeen=String(sd.atualizadoEm||'');dadosNuvem=String(sd.dados||'')}catch(e){cloudSeen=''}
   window.fzPlano='';
   window.fzFoiIlim=false;
+  dg('4a lendo a licença');var av2=setTimeout(function(){dg('AVISO: a licença não responde há 15s')},15000);
   try{var lic=await fbDb.collection('licencas').doc(String(u.email||'').toLowerCase()).get();if(lic.exists){window.fzPlano=String((lic.data()||{}).plano||'').toLowerCase();window.fzFoiIlim=!!(lic.data()||{}).foiIlimitado}}catch(e){window.fzPlano=lsGet(PKEY)||'';window.fzFoiIlim=lsGet(FKEY)==='1'}
+  clearTimeout(av2);dg('4b licença lida, carregando contatos');
   lsSet(PKEY,window.fzPlano||'');lsSet(FKEY,window.fzFoiIlim?'1':'');
   try{if(window.fzApp&&window.fzApp.render)window.fzApp.render()}catch(e){}
   var app=window.fzApp;
@@ -460,7 +463,7 @@ async function cloudStart(u){
       }
     }else if(!local.exemplo){cloudPush(pend)}
   }
-  lsSet(VKEY,String(Date.now()));
+  dg('4c contatos carregados');lsSet(VKEY,String(Date.now()));
   return 'ok';
 }
 function cloudSchedule(){
