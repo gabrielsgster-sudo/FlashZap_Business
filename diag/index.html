@@ -11,7 +11,8 @@ document.addEventListener('DOMContentLoaded',function(){
   box=document.createElement('pre');
   box.style.cssText='position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;z-index:2147483647;margin:0;padding:8px;background:#000;color:#0f0;font:11px/1.35 monospace;white-space:pre-wrap;word-break:break-word';
   document.body.appendChild(box);
-  dg(navigator.userAgent);
+  dg('versão de teste 3');dg(navigator.userAgent);
+  try{var ok=0,rq=indexedDB.open('fz-dg',1);rq.onsuccess=function(){ok=1;dg('armazenamento interno: abriu');rq.result.close()};rq.onerror=function(){ok=1;dg('armazenamento interno: erro')};setTimeout(function(){if(!ok)dg('armazenamento interno: NÃO RESPONDE')},5000)}catch(e){dg('armazenamento interno: '+err(e))}
   try{localStorage.setItem('fz.dg','1');dg('armazenamento: ok')}catch(e){dg('armazenamento: FALHOU '+err(e))}
   dg('link com código: '+(/[?&]oobCode=/.test(location.search)?'sim':'não'));
 });
@@ -359,7 +360,7 @@ function getDevs(d){
 async function completeLink(mail){
   var btn=$('#authSend');btn.disabled=true;msg('');
   var u;
-  try{dg('1 carregando Firebase');await fbInit();dg('2 validando o link');var r=await fbAuth.signInWithEmailLink(mail,location.href);u=r.user;dg('3 link aceito')}
+  try{dg('1 carregando Firebase');await fbInit();dg('2 validando o link');setTimeout(function(){if(!fbAuth.currentUser)dg('AVISO: o link não foi validado em 15s')},15000);var r=await fbAuth.signInWithEmailLink(mail,location.href);u=r.user;dg('3 link aceito')}
   catch(e){dg('FALHA no link: '+dgErr(e));pendingLink=false;btn.textContent='Enviar link de acesso';btn.disabled=false;show(1);msg(lMsg(e));cleanUrl();return}
   dg('4 lendo os dados da conta');var st=await cloudStart(u);dg('5 resultado: '+st);
   if(st==='denied'){try{await fbAuth.signOut()}catch(e){}pendingLink=false;btn.textContent='Enviar link de acesso';btn.disabled=false;show(1);msg(REASON.no_license);cleanUrl();return}
@@ -414,8 +415,9 @@ function fbInit(){
       await Promise.all([loadScript(SDK+'firebase-auth-compat.js'),loadScript(SDK+'firebase-firestore-compat.js')]);
     }
     if(!window.firebase.apps.length)window.firebase.initializeApp(FB);
-    fbAuth=window.firebase.auth();fbDb=window.firebase.firestore();
-    try{fbDb.settings({experimentalForceLongPolling:true,merge:true});dg('teste B: conexão alternativa ligada')}catch(e){dg('não ligou a conexão alternativa: '+dgErr(e))}
+    fbAuth=window.firebase.auth();
+    fbAuth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION).then(function(){dg('teste C: login guardado sem o armazenamento interno')},function(e){dg('teste C falhou: '+dgErr(e))});fbDb=window.firebase.firestore();
+    try{fbDb.settings({experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false,merge:true});dg('teste B: conexão alternativa ligada')}catch(e){dg('não ligou a conexão alternativa: '+dgErr(e))}
   })();
   fbReady.catch(function(){fbReady=null});
   return fbReady;
