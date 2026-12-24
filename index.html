@@ -258,6 +258,11 @@ body:not(.auth-lock) #auth{display:none}
         <button class="linkbtn" id="authBack" type="button">Trocar e-mail</button>
       </div>
     </div>
+    <div id="authPaste" hidden>
+      <div class="auth-tip" style="margin-top:14px"><b>Entrar no app instalado:</b><br>1. Peça o link acima.<br>2. No e-mail, <b>não toque</b> no link: segure o dedo nele e escolha <b>Copiar link</b>.<br>3. Volte aqui, cole abaixo e toque em <b>Entrar</b>.</div>
+      <div class="field"><label for="authLink">Link do e-mail</label><input id="authLink" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o link aqui"></div>
+      <button class="btn primary auth-btn" id="authPasteBtn" type="button">Entrar com o link copiado</button>
+    </div>
     <p class="auth-msg" id="authMsg" role="alert" hidden></p>
   </div>
 </section>
@@ -336,10 +341,10 @@ function getDevs(d){
   if(d&&d.device)return [{id:d.device,at:d.deviceAt||0}];
   return [];
 }
-async function completeLink(mail){
+async function completeLink(mail,link){
   var btn=$('#authSend');btn.disabled=true;msg('');
   var u;
-  try{await fbInit();var r=await fbAuth.signInWithEmailLink(mail,location.href);u=r.user}
+  try{await fbInit();var r=await fbAuth.signInWithEmailLink(mail,link||location.href);u=r.user}
   catch(e){pendingLink=false;btn.textContent='Enviar link de acesso';btn.disabled=false;show(1);msg(lMsg(e));cleanUrl();return}
   var st=await cloudStart(u);
   if(st==='denied'){try{await fbAuth.signOut()}catch(e){}pendingLink=false;btn.textContent='Enviar link de acesso';btn.disabled=false;show(1);msg(REASON.no_license);cleanUrl();return}
@@ -534,6 +539,18 @@ document.addEventListener('DOMContentLoaded',function(){
   else if(s0&&!cloudTok)lsDel(SKEY);
   else if(s0)msg(REASON.session_expired,true);
   $('#authGoogle').addEventListener('click',googleLogin);
+  /* app instalado no iPhone: o link do e-mail abre no navegador, então a pessoa cola o link aqui */
+  var iosApp=/iPad|iPhone|iPod/.test(navigator.userAgent)&&(navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
+  if(iosApp||location.hash==='#colar')$('#authPaste').hidden=false;
+  $('#authPasteBtn').addEventListener('click',async function(){
+    var mail=($('#authEmail').value||lsGet(EKEY)||'').trim().toLowerCase(),link=$('#authLink').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){show(1);msg('Digite o e-mail da compra.');return}
+    if(!link){msg('Cole o link que chegou no e-mail.');return}
+    var b=$('#authPasteBtn');b.disabled=true;msg('Entrando…',true);
+    try{await fbInit()}catch(e){msg(REASON.network);b.disabled=false;return}
+    if(!fbAuth.isSignInWithEmailLink(link)){msg('Esse não é o link de acesso. Copie o link do e-mail mais recente.');b.disabled=false;return}
+    await completeLink(mail,link);$('#authLink').value='';b.disabled=false;
+  });
   if(location.hash==='#teste')$('#authTest').style.display='';
   $('#authForm1').addEventListener('submit',function(e){
     e.preventDefault();
