@@ -1707,7 +1707,7 @@ function exportJson(){
 var inst={ev:null,ios:/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)};
 function instInstalado(){try{return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true}catch(e){return false}}
 function instDica(){
-  if(inst.ios)return 'No iPhone: abra no Safari, toque em Compartilhar (o quadrado com a seta) e depois em Adicionar à Tela de Início.';
+  if(inst.ios)return 'No iPhone: abra no Safari, toque em Compartilhar (o quadrado com a seta) e depois em Adicionar à Tela de Início. Depois, abra pelo ícone para entrar (copie o link do e-mail e toque em Colar e entrar).';
   return 'No menu do navegador, escolha Instalar app (ou Adicionar à tela inicial).';
 }
 function instPodeBotao(){return !!inst.ev}
