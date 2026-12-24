@@ -259,9 +259,9 @@ body:not(.auth-lock) #auth{display:none}
       </div>
     </div>
     <div id="authPaste" hidden>
-      <div class="auth-tip" style="margin-top:14px"><b>Entrar no app instalado:</b><br>1. Peça o link acima.<br>2. No e-mail, <b>não toque</b> no link: segure o dedo nele e escolha <b>Copiar link</b>.<br>3. Volte aqui, cole abaixo e toque em <b>Entrar</b>.</div>
+      <div class="auth-tip" style="margin-top:14px"><b>Entrar no app instalado:</b><br>1. Peça o link acima.<br>2. No e-mail, <b>não toque</b> no link: segure o dedo nele e escolha <b>Copiar link</b>.<br>3. Volte aqui e toque em <b>Colar e entrar</b>. Se o iPhone mostrar “Colar”, toque nele.</div>
       <div class="field"><label for="authLink">Link do e-mail</label><input id="authLink" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o link aqui"></div>
-      <button class="btn primary auth-btn" id="authPasteBtn" type="button">Entrar com o link copiado</button>
+      <button class="btn primary auth-btn" id="authPasteBtn" type="button">Colar e entrar</button>
     </div>
     <p class="auth-msg" id="authMsg" role="alert" hidden></p>
   </div>
@@ -543,9 +543,12 @@ document.addEventListener('DOMContentLoaded',function(){
   var iosApp=/iPad|iPhone|iPod/.test(navigator.userAgent)&&(navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches));
   if(iosApp||location.hash==='#colar')$('#authPaste').hidden=false;
   $('#authPasteBtn').addEventListener('click',async function(){
-    var mail=($('#authEmail').value||lsGet(EKEY)||'').trim().toLowerCase(),link=$('#authLink').value.trim();
+    var link=$('#authLink').value.trim();
+    /* lê o que foi copiado; precisa ser a primeira espera do toque, senão o iPhone recusa */
+    if(!link){try{link=String(await navigator.clipboard.readText()||'').trim()}catch(e){msg('Não consegui ler o link copiado. Cole no campo acima e toque de novo.');return}}
+    var mail=($('#authEmail').value||lsGet(EKEY)||'').trim().toLowerCase();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)){show(1);msg('Digite o e-mail da compra.');return}
-    if(!link){msg('Cole o link que chegou no e-mail.');return}
+    if(!link){msg('Nada copiado. No e-mail, segure o dedo no link e escolha Copiar link.');return}
     var b=$('#authPasteBtn');b.disabled=true;msg('Entrando…',true);
     try{await fbInit()}catch(e){msg(REASON.network);b.disabled=false;return}
     if(!fbAuth.isSignInWithEmailLink(link)){msg('Esse não é o link de acesso. Copie o link do e-mail mais recente.');b.disabled=false;return}
