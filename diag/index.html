@@ -5,13 +5,15 @@ var L=[],box;
 window.dg=function(t){L.push(((performance.now()/1000).toFixed(1))+'s '+t);if(box)box.textContent='DIAGNÓSTICO\n'+L.join('\n')};
 function err(e){return e?((e.code||e.name||'')+' '+(e.message||e)).slice(0,220):''}
 window.dgErr=err;
+  var of=window.fetch;
+  window.fetch=function(u,o){var p=String(u&&u.url||u),q=p.split('?')[0];if(!/googleapis/.test(q))return of.apply(this,arguments);var n=q.replace('https://','').replace(/\.googleapis\.com.*\//,' ');dg('pedido: '+n);return of.apply(this,arguments).then(function(r){dg('resposta '+r.status+': '+n);return r},function(e){dg('pedido falhou: '+n+' '+err(e));throw e})};
 window.addEventListener('error',function(e){dg('ERRO JS: '+e.message+' linha '+e.lineno)});
 window.addEventListener('unhandledrejection',function(e){dg('ERRO não tratado: '+err(e.reason))});
 document.addEventListener('DOMContentLoaded',function(){
   box=document.createElement('pre');
   box.style.cssText='position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;z-index:2147483647;margin:0;padding:8px;background:#000;color:#0f0;font:11px/1.35 monospace;white-space:pre-wrap;word-break:break-word';
   document.body.appendChild(box);
-  dg('versão de teste 3');dg(navigator.userAgent);
+  dg('versão de teste 4');dg(navigator.userAgent);
   try{var ok=0,rq=indexedDB.open('fz-dg',1);rq.onsuccess=function(){ok=1;dg('armazenamento interno: abriu');rq.result.close()};rq.onerror=function(){ok=1;dg('armazenamento interno: erro')};setTimeout(function(){if(!ok)dg('armazenamento interno: NÃO RESPONDE')},5000)}catch(e){dg('armazenamento interno: '+err(e))}
   try{localStorage.setItem('fz.dg','1');dg('armazenamento: ok')}catch(e){dg('armazenamento: FALHOU '+err(e))}
   dg('link com código: '+(/[?&]oobCode=/.test(location.search)?'sim':'não'));
@@ -410,13 +412,13 @@ function loadScript(src){return new Promise(function(res,rej){var s=document.cre
 function fbInit(){
   if(fbReady)return fbReady;
   fbReady=(async function(){
+    try{Object.defineProperty(window,'indexedDB',{value:undefined,configurable:true});dg('teste D: armazenamento interno desligado: '+(typeof window.indexedDB==='undefined'?'sim':'NÃO'))}catch(e){dg('teste D falhou: '+dgErr(e))}
     if(!window.firebase){
       await loadScript(SDK+'firebase-app-compat.js');
       await Promise.all([loadScript(SDK+'firebase-auth-compat.js'),loadScript(SDK+'firebase-firestore-compat.js')]);
     }
     if(!window.firebase.apps.length)window.firebase.initializeApp(FB);
-    fbAuth=window.firebase.auth();
-    fbAuth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION).then(function(){dg('teste C: login guardado sem o armazenamento interno')},function(e){dg('teste C falhou: '+dgErr(e))});fbDb=window.firebase.firestore();
+    fbAuth=window.firebase.auth();fbDb=window.firebase.firestore();
     try{fbDb.settings({experimentalForceLongPolling:true,experimentalAutoDetectLongPolling:false,merge:true});dg('teste B: conexão alternativa ligada')}catch(e){dg('não ligou a conexão alternativa: '+dgErr(e))}
   })();
   fbReady.catch(function(){fbReady=null});
